@@ -162,17 +162,19 @@ function buildPreviewDocument(
         jsxRuntime: "classic",
         filePath: path,
       });
-      // Validate JS syntax immediately so any stray TS '?' or malformed syntax triggers background auto-fix
-      try {
-        new Function("require", "module", "exports", "React", result.code);
-      } catch (syntaxErr) {
-        const sMsg = syntaxErr instanceof Error ? syntaxErr.message : String(syntaxErr);
-        const badLines = result.code
-          .split("\n")
-          .filter((l) => l.includes("?:") || l.includes(" ? ") === false && l.includes("?"))
-          .slice(0, 3)
-          .join(" | ");
-        throw new Error(sMsg + (badLines ? ` (check near: ${badLines.slice(0, 140)})` : ""));
+      // Validate JS syntax on generated files (skip pre-verified /components/ui.tsx for speed)
+      if (path !== "/components/ui.tsx") {
+        try {
+          new Function("require", "module", "exports", "React", result.code);
+        } catch (syntaxErr) {
+          const sMsg = syntaxErr instanceof Error ? syntaxErr.message : String(syntaxErr);
+          const badLines = result.code
+            .split("\n")
+            .filter((l) => l.includes("?:") || l.includes(" ? ") === false && l.includes("?"))
+            .slice(0, 3)
+            .join(" | ");
+          throw new Error(sMsg + (badLines ? ` (check near: ${badLines.slice(0, 140)})` : ""));
+        }
       }
       if (wCache.__ORRIV_SUCRASE_CACHE__.size > 120) wCache.__ORRIV_SUCRASE_CACHE__.clear();
       wCache.__ORRIV_SUCRASE_CACHE__.set(cacheKey, result.code);
@@ -213,16 +215,16 @@ function buildPreviewDocument(
   <script type="importmap">
     {
       "imports": {
-        "react": "https://esm.sh/react@18.3.1",
+        "react": "https://esm.sh/react@18.3.1?bundle&target=es2020",
         "react/": "https://esm.sh/react@18.3.1/",
-        "react-dom": "https://esm.sh/react-dom@18.3.1",
+        "react-dom": "https://esm.sh/react-dom@18.3.1?external=react&bundle&target=es2020",
         "react-dom/": "https://esm.sh/react-dom@18.3.1/",
-        "react-dom/client": "https://esm.sh/react-dom@18.3.1/client"
+        "react-dom/client": "https://esm.sh/react-dom@18.3.1/client?external=react,react-dom&bundle&target=es2020"
       }
     }
   </script>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;500;600;700&family=Oswald:wght@500;700&family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;600;700&family=Space+Grotesk:wght@500;700&family=Syne:wght@600;700;800&display=swap" />
+  <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;500;600;700&family=Oswald:wght@500;700&family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;600;700&family=Space+Grotesk:wght@500;700&family=Syne:wght@600;700;800&display=swap" />
   <style id="openbolt-theme-css">${combinedCss}</style>
 </head>
 <body>

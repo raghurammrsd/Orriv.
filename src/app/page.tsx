@@ -347,6 +347,7 @@ export default function StudioPage() {
   const [streamingFiles, setStreamingFiles] = useState<
     { path: string; done: boolean }[]
   >([]);
+  const [streamCodeTail, setStreamCodeTail] = useState<string>("");
   const [showCodeDiff, setShowCodeDiff] = useState(false);
   const [diffFilePath, setDiffFilePath] = useState<string>("/App.tsx");
   const [chatSearch, setChatSearch] = useState("");
@@ -962,6 +963,7 @@ export default function StudioPage() {
           let streamRaw = "";
           let streamResult: typeof data | null = null;
           setStreamingFiles([]);
+          setStreamCodeTail("");
           while (true) {
             const { value, done } = await reader.read();
             if (done) break;
@@ -984,17 +986,35 @@ export default function StudioPage() {
                 streamedChars += payload.chunk.length;
                 streamRaw += payload.chunk;
                 const openTags = Array.from(
-                  streamRaw.matchAll(/<file\s+path=["']([^"']+)["']>/gi)
+                  streamRaw.matchAll(/<(?:file|search-replace)\s+path=["']([^"']+)["']>/gi)
                 );
                 if (openTags.length > 0) {
-                  const parsedFiles = openTags.map((m, idx) => {
+                  const byPath = new Map<string, boolean>();
+                  openTags.forEach((m, idx) => {
                     const startIdx = (m.index ?? 0) + m[0].length;
-                    const closeIdx = streamRaw.indexOf("</file>", startIdx);
+                    const closeFile = streamRaw.indexOf("</file>", startIdx);
+                    const closeSR = streamRaw.indexOf("</search-replace>", startIdx);
+                    const closeIdx =
+                      closeFile !== -1 && closeSR !== -1
+                        ? Math.min(closeFile, closeSR)
+                        : Math.max(closeFile, closeSR);
                     const nextStart = openTags[idx + 1]?.index ?? streamRaw.length;
                     const isDone = closeIdx !== -1 && closeIdx < nextStart;
-                    return { path: m[1], done: isDone };
+                    byPath.set(m[1], isDone);
                   });
-                  setStreamingFiles(parsedFiles);
+                  setStreamingFiles(
+                    Array.from(byPath.entries()).map(([path, done]) => ({ path, done }))
+                  );
+                  const lastTag = openTags[openTags.length - 1];
+                  const bodyStart = (lastTag.index ?? 0) + lastTag[0].length;
+                  const snippetLines = streamRaw
+                    .slice(bodyStart)
+                    .replace(/<\/(?:file|search-replace)>[\s\S]*$/i, "")
+                    .split("\n")
+                    .slice(-4)
+                    .join("\n")
+                    .trim();
+                  setStreamCodeTail(snippetLines);
                 }
                 setStreamStatusText(`Streaming code (${Math.round(streamedChars / 100) / 10}k chars)...`);
               } else if (payload.type === "done" && payload.result) {
@@ -1006,6 +1026,7 @@ export default function StudioPage() {
           }
           setStreamStatusText(null);
           setStreamingFiles([]);
+          setStreamCodeTail("");
           if (!streamResult) throw new Error("Stream ended without a result.");
           data = streamResult;
         } else {
@@ -3116,6 +3137,11 @@ export default function StudioPage() {
                       </span>
                     ))}
                   </div>
+                )}
+                {streamCodeTail && (
+                  <pre className="rounded-lg bg-slate-950 text-emerald-300/95 font-mono text-[10px] leading-snug p-2.5 overflow-hidden whitespace-pre-wrap break-all max-h-20">
+                    {streamCodeTail}
+                  </pre>
                 )}
                 <div className="space-y-1.5 pt-1">
                   {BUILD_STEPS.map((stepLabel, idx) => (
