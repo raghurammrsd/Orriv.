@@ -1,0 +1,495 @@
+import type {
+  AestheticId,
+  ButtonStyleId,
+  DesignBlueprint,
+  GeneratedFiles,
+  SemanticColorRole,
+  SitePlanBrief,
+  ThemeConfig,
+} from "./types";
+import { AESTHETICS, BUTTON_STYLES } from "./types";
+import { DEVICE_BLUEPRINTS, type DeviceTarget } from "./blueprints";
+import { orchestrateDesignSpec } from "../design-intelligence/core/design-coordinator";
+import { compileDesignSpec } from "../design-intelligence/compiler/design-compiler";
+import { buildMasterDesignAndMotionBrief } from "../design-intelligence/core/masterBrief";
+import { enrichShortPromptWithIntelligence } from "../design-intelligence/core/promptEnricher";
+import { applyDyadTagsToFiles, selectSmartContextFiles } from "./dyadEngine";
+import type { ClonedSiteContext } from "./urlCloner";
+
+export interface LlmResponse {
+  summary: string;
+  files: GeneratedFiles;
+  isChatOnly?: boolean;
+  designBlueprint?: DesignBlueprint;
+  themePatch?: {
+    mode?: "light" | "dark";
+    name?: string;
+    tokens?: Partial<Record<SemanticColorRole, string>>;
+  };
+}
+
+export const KIT_PATHS = new Set([
+  "/components/ui.tsx",
+  "/components/ui-core.tsx",
+  "/components/ui-3d.tsx",
+  "/components/ui-blocks.tsx",
+  "/components/ui-data.tsx",
+  "/assets.ts",
+]);
+
+const COMPACT_COMPONENT_CATALOG = `Key UI Primitives (ALL from "./components/ui"):
+- Editorial, Photo & Layout: ImageHero({imageUrl,badge?,title,subtitle,actions?}), Lens({imageUrl}), ShaderImagePlane({imageUrl,alt?,effect?:"wave"|"rgb"|"wipe",height?}), HorizontalStoryTrack({items}), SmoothScrollShell, KineticTypography({text,as?}), SVGPathReveal({d?,stroke?}), CinematicParticleOverlay({color?,count?}), MediaCard({imageUrl,tag?,title,description?}), BentoGrid, BentoCard({title,description?,badge?,span?}), GlareHover({children}), MagicCard({title?,description?,badge?,children?}), CompareSlider, Marquee({items:string[]}), NumberTicker, GlassNavbar, Footer. Use SidebarLayout ONLY for dashboards/admin panels—NEVER for bakeries, restaurants, or marketing sites.
+- 3D, Hardware & Tech Products (MANDATORY for tech/3D/product/automotive/watch/submersible/hardware/SaaS prompts — ALWAYS use these built-in verified components instead of writing fragile raw <canvas> Three.js boilerplate!): Choreographed3DStage({shape?:"submersible"|"watch"|"cake"|"icosahedron"|"prism",color?,accentColor?,steps?,height?}), ThreeShowcaseCanvas({shape?:"submersible"|"watch"|"icosahedron"|"sphere"|"prism",color?,dialColor?,strapColor?,exploded?,wireframe?,height?}), Product3DStage({title,subtitle?,price?,badge?,imageUrl?,specs?,onAction?,actionLabel?}), TelemetryHUD({title?,metrics?}), TerminalCommandDeck({title?,tabs?}), SystemArchitectureFlow({title?,nodes?}), InteractiveSpecComparator({title?,tiers?}), AriaDialogModal({triggerLabel?,title?,description?,children}), AriaSelect({label?,options?,value?,onChange?}), AriaTabs({items?}), ActivityGauge({value?,label?,sublabel?}), MetricSparklineCard({label?,value?,delta?,points?}), CommandMenu({items?,onSelect?}), FilterableDataTable({title?,rows?}), ThreeStarsCanvas({color?}), Globe3D({accent?,size?}), Pin3DCard, CardSwap3D, MacbookScrollStage, CompareSlider, IridescentShaderBg, SilkShaderBg, BackgroundBeams, WarpBackground, RetroGrid, WordRotate, HyperText, BorderBeam, AnimatedBeams, AnimatedList
+- Video Scroll (use ONLY when user uploaded a video ASSETS["key"] or explicitly asks for video scroll): FullBleedVideoHero({videoUrl,eyebrow?,title,subtitle?,ctaLabel?,chapters?}), ScrollScrubVideo({videoUrl,mode?,chapters?,title?,subtitle?})
+- Controls & Data: Button, ShimmerButton, InteractiveHoverButton, RainbowButton, Modal, Drawer, Tabs, SearchInput, StatCard, Sparkline, MetricRing, DataTable
+- Photography & Palette: For ANY photo URL, write short 2-3 word IMAGE_SEARCH("2-3 words", e.g. IMAGE_SEARCH("mercedes sedan")) — Orriv resolves it to a real photograph automatically. NEVER invent external .mp4 video URLs (like BigBuckBunny.mp4). Keep button/accent colors harmonious with the palette (no neon lime buttons on warm cream/editorial sites), and secondary/outline buttons over dark hero images MUST use light text & visible border (text-white border-white/30 bg-white/10, never dark text on dark media).`;
+
+const COMPONENT_CATALOG = `Pre-built Design System (ALL exported from "./components/ui" — always import from "./components/ui" or "../components/ui"):
+1) Core UI ("./components/ui"): Button({variant?,size?,theme?,buttonStyle?}), ShimmerButton, AnimatedGradientText, Badge({variant?}), Card({hover?}), SpotlightCard({theme?}), GlowingBorderCard, Tabs({tabs,active,onChange}), SearchInput({value,onChange,placeholder?}), ToggleSwitch({checked,onChange,label?}), AlertBanner({variant?,title,description?}), AvatarGroup({names}), Modal({open,onClose,title,children}), Drawer({open,onClose,title,children}), EmptyState({icon?,title,description,action?}), SkeletonCard
+2) 3D, WebGL & Motion Primitives ("./components/ui"): FullBleedVideoHero({videoUrl?,eyebrow?,title,subtitle?,ctaLabel?,onCtaClick?,chapters?}), ScrollScrubVideo({videoUrl?,mode?:"auto"|"scrub"|"play-pause",chapters?:{at:number,title:string,subtitle?:string}[],title?,subtitle?}), StickyVideoStory({videoUrl?,chapters?,title?,subtitle?}), ThreeStarsCanvas({color?,count?}), ThreeShowcaseCanvas({shape?:"submersible"|"watch"|"icosahedron"|"sphere"|"prism",color?,dialColor?,strapColor?,exploded?,wireframe?,height?}), ThreeScrollStage({shape?,color?,children?}), Choreographed3DStage({shape?:"submersible"|"watch"|"cake"|"icosahedron"|"prism",color?,accentColor?,steps?,height?}), ShaderImagePlane({imageUrl,alt?,effect?:"wave"|"rgb"|"wipe",height?}), HorizontalStoryTrack({items}), SmoothScrollShell, KineticTypography({text,as?,staggerMs?}), SVGPathReveal({d?,stroke?,strokeWidth?,viewBox?}), CinematicParticleOverlay({color?,count?}), IridescentShaderBg({speed?}), SilkShaderBg({color?}), LiquidChromeBg, LetterGlitchBg({color?}), GalaxyShaderBg, HyperspeedCanvas({color?}), WavesCanvas({color?}), MeshGradientBg, AuroraHero, CyberGridBg, MeteorsBg, BackgroundBeams, RetroGrid, DotPattern, AnimatedGridPattern, FlickeringGrid, InteractiveGridPattern, HexagonPattern, StripedPattern, WarpBackground, LightRays, ProgressiveBlur, DitherOverlay, Ripple, SparklesCore, AuroraText, AnimatedShinyText, DiaTextReveal, SplitTextReveal({text}), DecryptedText({text}), GlitchText, WordRotate({words,duration?}), TypingAnimation({text,speed?}), HyperText({text}), MorphingText({texts}), SparklesText, SpinningText({text?,size?}), KineticText, LineShadowText, Highlighter, Text3DFlip({front,back}), MagnetWrapper, HoverBorderGradient, StarBorderButton, RainbowButton, PulsatingButton, InteractiveHoverButton, RippleButton, GlareHover, MagicCard, BorderBeam, ShineBorder, ElectricBorder, FlutedGlassCard, NeonGradientCard, CardSwap3D({items}), TiltedCard3D({caption?,children}), CircularGallery3D({items}), ChromaGrid({items}), Stepper({steps}), AnimatedCircularProgressBar({value?,size?,label?}), AnimatedList({items}), Lens({imageUrl,alt?}), PixelImage({src,alt?}), IconCloud({items}), DottedMap({locations?}), FileTree({files}), CodeComparison({leftTitle?,rightTitle?,leftCode,rightCode}), HeroVideoDialog({thumbnailUrl,title?,duration?,onPlay?}), AndroidFrame, AvatarCircles({names?,countLabel?}), ScrollBasedVelocity({text}), BlurFade, Confetti({active?}), Floating3DCard, Pin3DCard({title,badge?,children}), Globe3D({accent?,size?}), AnimatedBeams({leftNodes?,centerLabel?,rightNodes?}), MacbookScrollStage({title?,url?,children}), CompareSlider({beforeLabel?,afterLabel?,beforeContent,afterContent}), CreditCard3D({holder?,number?,expiry?,brand?}), Particle3DCanvas({accent?}), OrbitingCircles({center,items}), Orbiting3DRings({center?}), Product3DStage({title,subtitle?,price?,badge?,imageUrl?,videoUrl?,specs?,onAction?,actionLabel?}), CardStack3D({items:{title,subtitle?,badge?,price?}[]}), BrowserFrame({url?,children}), IPhoneFrame({children}), DockMenu({items:{label,icon,onClick?}[]}), ImageHero({imageUrl?,videoUrl?,badge?,title,subtitle,actions?}), MediaCard({imageUrl,tag?,title,description?,onClick?}), Reveal({delay?,variant?:"fade-up"|"blur-in"|"scale-up"|"slide-left"|"slide-right"|"clip-reveal",children}), ScrollProgressBar, StaggerGrid, ParallaxSection({speed?,children}), GrainOverlay
+3) Sections & Accessible Tech UI ("./components/ui"): GlassNavbar({logo,links?,actions?}), TelemetryHUD({title?,metrics?}), TerminalCommandDeck({title?,tabs?}), SystemArchitectureFlow({title?,nodes?}), InteractiveSpecComparator({title?,tiers?}), AriaDialogModal({triggerLabel?,title?,description?,children}), AriaSelect({label?,options?,value?,onChange?}), AriaTabs({items?}), ActivityGauge({value?,label?,sublabel?}), MetricSparklineCard({label?,value?,delta?,points?}), CommandMenu({items?,onSelect?}), FilterableDataTable({title?,rows?}), BentoGrid, BentoCard({title,description?,icon?,badge?,span?:1|2|3}), NumberTicker({value,prefix?,suffix?}), Marquee({items}), PricingCard({name,price,period?,description,features,highlighted?,ctaLabel?,onSelect?}), TestimonialCard({quote,author,role}), AccordionFAQ({items:{q,a}[]}), CTASection({title,description,action}), Footer({brand,tagline?,columns?}), TerminalWindow({title?,lines}), ProductCard({title,price,category,badge?,onAdd?})
+4) Data & Charts ("./components/ui"): SidebarLayout({brand,navItems,activeId,onSelect,headerActions?,children}), StatCard({label,value,trend?,icon?}), Sparkline({values,color?}), MetricRing({value,label?}), ProgressBar({value,label?}), DataTable({columns,rows,onRowClick?}), KanbanColumn({title,count?,children}), Timeline({items}), FileDropzone({label?,onSelect?})`;
+
+const MEDIA_BANK = `PHOTOGRAPHY (AI-DRIVEN — ZERO HARDCODED STOCK):
+- For EVERY photo slot (hero, cards, gallery, team, backgrounds), write a short 2-3 word photographic subject query IMAGE_SEARCH("...") WITHOUT fictional brand names (e.g. write IMAGE_SEARCH("mechanical skeleton watch") or IMAGE_SEARCH("luxury cliffside hotel"), NEVER IMAGE_SEARCH("Aether Chrono watch")).
+- Orriv automatically resolves every IMAGE_SEARCH("...") call into a real, high-res photograph matching your exact query. NEVER invent or hardcode external image URLs.`;
+
+const COMPONENT_COMPOSITION_DIRECTIVE = `PURE COMPONENT COMPOSITION (AI-DRIVEN DESIGN):
+- Design the layout, section flow, visual hierarchy, and color palette organically to fit the user's exact prompt and Website Brief specs.
+- Compose your sections using Orriv's Interactive, Motion, and 3D primitives in "./components/ui" (e.g. BentoGrid, MagicCard, GlareHover, BorderBeam, Pin3DCard, Globe3D, AnimatedBeams, BackgroundBeams, WarpBackground, RetroGrid, MacbookScrollStage, CompareSlider, Lens, WordRotate, HyperText, AuroraText, ScrollBasedVelocity, Marquee, NumberTicker, AnimatedList, DottedMap, InteractiveHoverButton, RainbowButton, Product3DStage, Reveal, ScrollProgressBar) paired with bespoke domain components.
+- Avoid repeating the same generic 3-equal-cards row or boilerplate announcement-bar layout—tailor the composition to what makes this specific brand and product shine.
+- For custom SVG dials/clocks/gauges, ALWAYS set transformOrigin: "center" or SVG transform="rotate(deg cx cy)" so hands/needles stay centered on the pivot.`;
+
+export function buildSystemPrompt(
+  currentFiles: GeneratedFiles | null,
+  userPrompt: string,
+  compactMode = false,
+  aesthetic: AestheticId = "auto",
+  buttonStyle: ButtonStyleId = "auto",
+  blueprintId?: string | null,
+  deviceTarget: DeviceTarget = "desktop",
+  mediaAssets: { key: string; kind: "image" | "video" }[] = [],
+  themeConfig?: ThemeConfig | null,
+  sitePlan?: SitePlanBrief | null,
+  referenceImageIntent?: "exact-replication" | "selective-edit" | null,
+  dynamicImageUrls?: string[],
+  hasVideoKeyframes?: boolean,
+  clonedSiteContext?: ClonedSiteContext | null
+): string {
+  const isEdit = currentFiles && Object.keys(currentFiles).length > 0;
+  const aestheticCfg =
+    AESTHETICS.find((a) => a.id === aesthetic) || AESTHETICS[0];
+  const effectiveBtnStyle = sitePlan?.buttonStyle || buttonStyle;
+  const btnCfg =
+    BUTTON_STYLES.find((b) => b.id === effectiveBtnStyle) || BUTTON_STYLES[0];
+  const bpCfg = blueprintId
+    ? DEVICE_BLUEPRINTS.find((bp) => bp.id === blueprintId)
+    : null;
+  const hasExplicitTheme = Boolean(
+    themeConfig && !themeConfig.isAuto && sitePlan?.colorMode !== "ai-custom"
+  );
+  const designSpec = orchestrateDesignSpec({
+    prompt: userPrompt,
+    themeConfig,
+    deviceTarget,
+    buttonStyle,
+    mediaAssets,
+  });
+  const compiledDesign = compileDesignSpec(
+    designSpec,
+    isEdit ? userPrompt : undefined
+  );
+  const enrichedShortBlock =
+    !isEdit && referenceImageIntent !== "exact-replication"
+      ? enrichShortPromptWithIntelligence(userPrompt, compactMode)
+      : "";
+  const blueprintBlock = isEdit
+    ? compiledDesign.editConsistencyBlock
+    : compactMode
+      ? `\nDESIGN LAYERS (ODI v${designSpec.schemaVersion}):
+- Typography: Heading "${designSpec.typography.headingFont}", Body "${designSpec.typography.bodyFont}", Mono "${designSpec.typography.monoFont}" (${designSpec.typography.scale})
+- Layout & Spacing: ${designSpec.layout.artDirection} | ${designSpec.layout.spacingSystem} | ${designSpec.layout.contentWidth}
+- Motion: Entrance(${designSpec.motion.entrancePattern}), Scroll(${designSpec.motion.scrollPattern}), Hover(${designSpec.motion.hoverPattern})
+- Imagery: ${designSpec.imagery.photographyStyle}\n`
+      : compiledDesign.promptBlock;
+  const themeContext = hasExplicitTheme && themeConfig
+    ? `\nACTIVE SEMANTIC COLOR SYSTEM (${themeConfig.name}, mode: ${themeConfig.mode}):
+${JSON.stringify(themeConfig.tokens)}
+CSS variables (--primary, --primary-fg, --primary-hover, --secondary, --secondary-fg, --accent, --accent-fg, --bg, --surface, --elevated-surface, --text, --muted, --border, --input-bg, --focus-ring, --success, --warning, --danger, --info, --gradient-from, --gradient-to) are ALREADY injected in "/theme.css".
+ALWAYS consume these CSS variables (e.g. bg-[var(--bg)], bg-[var(--surface)], text-[var(--text)], text-[var(--muted)], border-[var(--border)], bg-[var(--primary)], text-[var(--primary-fg)]). Do NOT hardcode unrelated colors.\n`
+    : "";
+  const hasVideoAsset = mediaAssets.some((m) => m.kind === "video");
+  const mediaHint =
+    mediaAssets.length > 0
+      ? `\nUser-Uploaded Media Assets (ALREADY stored in "/assets.ts" — import { ASSETS } from "./assets" and use ASSETS["key"] in ScrollScrubVideo, StickyVideoStory, ImageHero, Product3DStage, MediaCard, <img>, or <video autoPlay muted loop playsInline>):\n${mediaAssets
+          .map((m) => `- ASSETS[${JSON.stringify(m.key)}] (${m.kind})`)
+          .join("\n")}\nCRITICAL: When the user uploaded an asset above and asks to "upload image", "use this image", or "put image here", DO NOT build an upload form widget on the webpage—replace the existing hero/card imageUrl or src in /mockData.ts or /App.tsx directly with ASSETS["<key>"]!${
+          hasVideoAsset
+            ? `\nVIDEO SCROLL AUTO-DETECTION: The user uploaded a video! Use <FullBleedVideoHero videoUrl={ASSETS["<video-key>"]} title="..." subtitle="..." ctaLabel="..." chapters={[{ at: 0, title: "...", subtitle: "..." }, { at: 0.25, title: "...", subtitle: "..." }, { at: 0.5, title: "...", subtitle: "..." }, { at: 0.75, title: "...", subtitle: "..." }]} /> as the full-screen 100vh background hero (with transparent sticky navbar over it and 4-segment bottom scroll-scrubbed progress bar), or <ScrollScrubVideo videoUrl={ASSETS["<video-key>"]} mode="auto" chapters={[...]} /> for mid-page video stories.`
+            : ""
+        }\nDo NOT overwrite "/assets.ts".\n`
+      : "";
+  const dynamicImgHint =
+    dynamicImageUrls && dynamicImageUrls.length > 0
+      ? `\nDYNAMIC TOPIC-MATCHED PHOTOS (Prefer these verified URLs for this specific subject before falling back to MEDIA_BANK):\n${dynamicImageUrls
+          .map((u, i) => `- Topic Photo ${i + 1}: "${u}"`)
+          .join("\n")}\n`
+      : "";
+  const videoKeyframeHint = hasVideoKeyframes
+    ? `\nVIDEO KEYFRAME INSPECTION: Keyframes sampled from the user's uploaded video are attached in chronological order (10%, 35%, 65%, 90%). Inspect the actual scenes shown and write accurate, scene-matched chapter titles and subtitles inside <FullBleedVideoHero> / <ScrollScrubVideo>.\n`
+    : "";
+  const clonedUrlHint = clonedSiteContext
+    ? `\nCLONED LIVE WEBSITE BLUEPRINT (${clonedSiteContext.url}):
+- Title: ${clonedSiteContext.title}
+- Description: ${clonedSiteContext.description || "N/A"}
+- Extracted Colors: ${clonedSiteContext.colors.join(", ") || "Auto"}
+- Fonts: ${clonedSiteContext.fonts.join(", ") || "Inter"}
+- Nav Links: ${clonedSiteContext.navLinks.join(" | ") || "Home, Features, About, Contact"}
+- Key Headings: ${clonedSiteContext.headings.join(" | ") || "N/A"}
+- Hero Copy: ${clonedSiteContext.heroCopy || "N/A"}${clonedSiteContext.ogImage ? `\n- Reference Preview Image: ${clonedSiteContext.ogImage}` : ""}
+Replicate/remix this site's structure, palette, typography, and editorial tone into clean React + Tailwind + "./components/ui" components (emulate its <theme> palette tokens closely).\n`
+    : "";
+  const screenshotGroundingHint =
+    referenceImageIntent === "exact-replication"
+      ? `\nSCREENSHOT EXACT REPLICATION GROUNDING (CRITICAL):
+- The user attached a reference screenshot and wants the EXACT SAME design/layout!
+- Carefully inspect the attached image and faithfully replicate its exact:
+  1) Background, surface, text, and accent hex colors (emit matching <theme> tokens!).
+  2) Header/navbar layout, logo placement, nav links, and CTA style.
+  3) Hero composition (split vs centered, headline scale, serif/sans pairing, right-side visual/card/3D widget).
+  4) Section hierarchy, spacing, borders, and card/grid structure.
+- Do NOT invent an unrelated aesthetic or swap it for a different layout.\n`
+      : referenceImageIntent === "selective-edit"
+        ? `\nSCREENSHOT SELECTIVE GROUNDING:
+- The user attached an image alongside a specific edit or asset request.
+- Ground your change strictly in the user's prompt: if they asked to apply the image's style to ONE section or use it as a photo/asset (ASSETS["key"]), apply ONLY that change while preserving the rest of the existing design.\n`
+        : "";
+
+  const rules = compactMode
+    ? `Compact Pro Art-Direction Rules:
+1. Compose at least 4 distinct components from "./components/ui" (do NOT overwrite kit files), prioritizing SmoothScrollShell, KineticTypography, Choreographed3DStage, ShaderImagePlane, HorizontalStoryTrack, and SVGPathReveal when fitting.
+2. ANTI-GENERIC LUXURY RULE: NEVER repeat "Pill Badge above H1 + 2 Buttons + Right Rounded Photo Card" on non-SaaS sites, and NEVER use AuroraText/rainbow gradients on luxury, horology, hotel, automotive, bakery, or architecture prompts. Put Choreographed3DStage, ShaderImagePlane, or a full-bleed ImageHero up front when 3D/cinematic storytelling is requested.
+3. ALWAYS emit <theme>{"mode":"light"|"dark","name":"...","tokens":{"bg":"#...","surface":"#...","primary":"#...","primaryFg":"#...","accent":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> on initial builds matching the brand (NEVER leave buttons default #2563eb blue on warm/editorial sites!) and consume bg-[var(--bg)] text-[var(--text)] border-[var(--border)] bg-[var(--primary)] text-[var(--primary-fg)].
+4. Always pass a visible brand name to GlassNavbar logo (e.g. logo="Crumb & Ember").
+5. ONLY import "react", "lucide-react", "three", "animejs", "react-aria-components", "./components/ui", "./mockData", "./types". Do NOT import framer-motion, @react-three/fiber, @react-three/drei, gsap, or recharts.
+5. Keep navbar links concise (1-2 words, whitespace-nowrap), ensure 390px mobile responsiveness, NEVER invent external .mp4 URLs (only use ASSETS["key"] for videos), make buttons/modals interactive, and export default function App() from "/App.tsx".
+${isEdit ? '6. TURBO EDITS: Prefer <search-replace path="/file.tsx">\\n<<<<<<< SEARCH\\n...\\n=======\\n...\\n>>>>>>> REPLACE\\n</search-replace> or return ONLY modified/new files.' : ""}`
+    : `Architecture & Pro Art-Direction Rules:
+1. USE "./components/ui" ACTIVELY FOR CINEMATIC, 3D & INTERACTIVE COMPONENTS: Every website MUST compose at least 6 distinct primitives from "./components/ui" (prioritizing SmoothScrollShell, KineticTypography, Choreographed3DStage, ShaderImagePlane, HorizontalStoryTrack, SVGPathReveal, CinematicParticleOverlay, Lens, MagicCard, GlareHover, BorderBeam, Pin3DCard, Globe3D, CompareSlider, BentoGrid, Marquee, Reveal, ScrollProgressBar). Do NOT overwrite kit files.
+2. ANTI-REPETITION & TECH PRODUCT RULE (CRITICAL): NEVER repeat a generic "Top Pill Badge -> Centered/Left Headline -> 2 Buttons -> Right Rounded Photo Card" template! NEVER use AuroraText or rainbow gradients on luxury, horology, automotive, hotel, bakery, or architecture sites—use crisp serif/display contrast or KineticTypography instead. For ANY tech, hardware, watch, submersible, drone, or automotive product prompt, FORCEFULLY use Orriv's built-in Choreographed3DStage / ThreeShowcaseCanvas / Product3DStage + HorizontalStoryTrack + ShaderImagePlane + CompareSlider in the hero and showcase sections (do NOT write fragile raw <canvas> Three.js code from scratch).
+3. LIGHT & DARK THEME SUPPORT: Always use bg-[var(--bg)] text-[var(--text)] and border-[var(--border)] so the app seamlessly supports both Light and Dark mode toggles! Never hardcode bg-black or bg-zinc-950 on the root container.
+4. ZERO EXTERNAL BUNDLER CRASHES: ONLY import "react", "lucide-react" (CRITICAL: every icon you render like <Users /> or <Clock /> MUST be imported at the top of that file from "lucide-react"!), "three" (real WebGL 3D is supported via "three" or our built-in ThreeShowcaseCanvas / ThreeScrollStage / ThreeStarsCanvas!), "animejs" (for staggered character/SVG/timeline animations when needed), "react-aria-components" (pre-bundled WAI-ARIA primitives), and "./components/ui". Do NOT import framer-motion, gsap, @react-three/fiber, @react-three/drei, or recharts—use Tailwind CSS transitions, animejs, window.scrollY listeners, and our built-in Three.js / React Aria / Orriv motion components instead!
+5. Split into clean files: "/App.tsx", "/types.ts", "/mockData.ts" (6-10 realistic items), plus modular "/components/*.tsx".
+6. IMMUTABILITY, ACCESSIBILITY & INTERACTIVITY: Every button, search, filter, tab, modal, drawer, and form MUST work with React state + localStorage persistence. Use <button type="button"> (never clickable <div>) for interactive cards, add aria-label to all icon-only buttons, ensure every <select> default value matches one of its <option> values, keep section ids unique & matching every #anchor nav link, clear previous toast timers before setting a new one, and avoid "as any". NEVER mutate arrays or objects in place (always copy first like [...items].sort(...)). Pass plain string title to KanbanColumn when also passing count.
+7. Export default function App() from "/App.tsx". Always ensure all JSX tags are balanced and closed, use <T,> instead of <T> for TypeScript generics in .tsx, NEVER put '?' inside destructured parameters (write ({ title }: { title?: string }), NEVER ({ title?: string })), and never leave stray backticks or incomplete JSX expressions.
+8. MOBILE 390px & NAVBAR PERFECTION: Always use responsive display sizes (e.g. text-3xl sm:text-5xl lg:text-6xl, never unscaled text-7xl on mobile), wrap wide tables in overflow-x-auto, keep navbar links concise (1-2 words) with whitespace-nowrap so headers NEVER wrap onto two lines, and ensure zero horizontal overflow on 390px mobile viewports.
+9. MULTI-PAGE ROUTING: When a website benefits from multiple pages (e.g. Home, About, Work, Pricing, Contact), implement clean React route state synced with window.location.hash (#/, #/about, #/work, #/pricing, #/contact) sharing the exact same navbar and footer.
+${isEdit ? '10. TURBO EDITS & TOKEN-SAVER: For small edits to an existing file, prefer <search-replace path="/file.tsx">\\n<<<<<<< SEARCH\\n...exact lines...\\n=======\\n...new lines...\\n>>>>>>> REPLACE\\n</search-replace> instead of rewriting the whole file! Return ONLY created or modified files (omit unchanged files).' : ""}`;
+
+  const smartCtx = isEdit
+    ? selectSmartContextFiles(currentFiles, userPrompt, KIT_PATHS, compactMode ? 2 : 6)
+    : null;
+  const compactFiles = smartCtx
+    ? JSON.stringify(smartCtx.selected) +
+      (smartCtx.omittedPaths.length > 0
+        ? `\n(Other unchanged project files omitted for speed: ${smartCtx.omittedPaths.join(", ")})`
+        : "")
+    : "";
+
+  return `You are an elite UI Architect powering an open-source Lovable/Bolt builder.
+${isEdit ? "Update the existing React + Tailwind app." : "Create a complete, visually stunning React + Tailwind app."}
+
+${
+  isEdit
+    ? `USER CUSTOMIZATION PRIORITY (CRITICAL):
+- The user's request below is the #1 priority. Follow every instruction literally.
+- NATURAL-LANGUAGE COLOR RULES:
+  * If the user asks for a GLOBAL theme/palette change (e.g. "Change my primary color to emerald green", "Make the entire website light with an ivory background", "Use a black and gold luxury theme"), output an optional <theme>{"mode":"light"|"dark","tokens":{"primary":"#..."}}</theme> JSON patch updating ONLY the requested tokens while preserving brand colors they didn't ask to change.
+  * If the user asks to change ONLY ONE section or component (e.g. "Change only the hero section's background to dark blue"), do NOT output <theme>—edit only that section's styling!
+- MULTI-PAGE & FOLLOW-UP CONSISTENCY: Preserve the existing typography pairing, navigation bar, spacing scale, button styles, motion language, and Color Studio CSS variables across every new page, tab, or section unless the user explicitly asks to change them.
+${compiledDesign.editConsistencyBlock}
+- Button Style: ${btnCfg.label}.`
+    : `Initial Build Instructions (LOVABLE / Z.AI MODE — CODE EVERYTHING FROM SCRATCH):
+- Follow EVERY detail, section, color, and feature requested in the user's prompt. If the user didn't specify UI details (colors, layout, header, sections, footer), YOU decide the entire visual identity, layout architecture, section structure, and typography from scratch.
+- ${
+        hasExplicitTheme
+          ? "STRICTLY use the Active Semantic Color System above (do NOT override user-selected colors)."
+          : `BESPOKE PALETTE: Invent a cohesive color palette & mode (light or dark) tailored to the prompt. Emit <theme>{"mode":"light"|"dark","name":"<Brand Palette>","tokens":{"bg":"#...","surface":"#...","elevatedSurface":"#...","primary":"#...","primaryFg":"#...","primaryHover":"#...","secondary":"#...","secondaryFg":"#...","accent":"#...","accentFg":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> and use var(--bg), var(--surface), var(--text), var(--muted), var(--primary), var(--primary-fg), var(--accent), var(--border) across components.`
+      }
+- ${aestheticCfg.id !== "auto" ? `Visual Aesthetic (${aestheticCfg.label}): ${aestheticCfg.promptHint}` : "Choose the best visual aesthetic for this prompt."}
+- ${btnCfg.id !== "auto" ? `Button Style (${btnCfg.label}): ${btnCfg.promptHint}` : "Choose button styles that harmonize with the brand."}
+- Target Device (${deviceTarget}): Optimize cleanly for ${deviceTarget}.
+${
+  sitePlan && !sitePlan.autoDecide
+    ? `\nUSER'S ARCHITECTURAL SPECIFICATION (FOLLOW EXACTLY — DO NOT USE A CANNED TEMPLATE):
+- Website / Brand Name: ${sitePlan.brandName?.trim() || "Invent a memorable, original brand name"}
+- Tagline / Audience Focus: ${sitePlan.tagline?.trim() || "Tailor hero copy and tone to the prompt's target audience"}
+- Header Style: ${
+        sitePlan.headerStyle === "auto"
+          ? "AI Decides (choose the best header architecture for this brand)."
+          : sitePlan.headerStyle === "none"
+            ? "NO HEADER (do not render a top navbar or header)."
+            : sitePlan.headerStyle
+      }
+- Footer Style: ${
+        sitePlan.footerStyle === "auto"
+          ? "AI Decides (choose the best footer style for this brand)."
+          : sitePlan.footerStyle === "none"
+            ? "NO FOOTER (do not render a footer)."
+            : sitePlan.footerStyle === "minimal"
+              ? "Minimal 1-line compact footer bar only."
+              : "Full multi-column footer with brand, links, and contact/newsletter."
+      }
+- Website Length/Depth: ${sitePlan.pageLength.toUpperCase()} (${
+        sitePlan.pageLength === "compact"
+          ? "3-4 crisp, high-impact sections"
+          : sitePlan.pageLength === "flagship"
+            ? "7-9 rich, deeply interactive sections with full content & sub-views"
+            : "5-6 well-paced, complete sections"
+      })
+- Requested Sections (build EACH as its own modular component in "/components/*.tsx" and compose them uniquely in "/App.tsx"):
+  ${sitePlan.sections.map((s, i) => `${i + 1}. ${s}`).join("\n  ")}
+`
+    : `\nFULL CREATIVE AUTONOMY (NON-DETERMINISTIC — DESIGN EVERYTHING YOURSELF):
+- Do NOT follow any pre-baked template, fixed section list, or generic centered-pill-hero-plus-3-stats pattern.
+- You decide the brand aesthetic, header style, palette, font pairing, hero composition, number of sections, interactive widgets, and footer completely from scratch for this prompt.
+- Creative Lens for this generation (MANDATORY — NEVER use a left-text + pill-badge + 3-KPI + right-rounded-card layout): ${
+        [
+          "Full-bleed atmospheric photographic ImageHero or ShaderImagePlane with bottom-left KineticTypography display type, followed by a BentoGrid showcase and HorizontalStoryTrack.",
+          "Architectural magazine lookbook: oversized bold KineticTypography header, hairline-bordered numbered index rows (01–04), interactive detail Drawer, and HorizontalStoryTrack.",
+          "Interactive product-first stage: clean minimal GlassNavbar, full-width Choreographed3DStage or Lens/CompareSlider showcase up front, tabbed interactive catalog, and compact editorial footer.",
+          "Modern studio bento grid: asymmetric 12-column showcase with ShaderImagePlane / GlareHover cards, interactive configurator or filterable gallery, and staggered Reveal + SVGPathReveal storytelling.",
+        ][Math.floor(Math.random() * 4)]
+      }
+${sitePlan?.brandName?.trim() ? `- Brand Name: ${sitePlan.brandName.trim()}` : ""}${sitePlan?.tagline?.trim() ? `\n- Tagline Focus: ${sitePlan.tagline.trim()}` : ""}\n`
+}
+${compactMode ? "" : COMPONENT_COMPOSITION_DIRECTIVE}
+${enrichedShortBlock}${blueprintBlock}
+${
+  referenceImageIntent === "exact-replication"
+    ? ""
+    : buildMasterDesignAndMotionBrief({
+        prompt: userPrompt,
+        themeConfig,
+        compactMode,
+        diversePick: true,
+      })
+}`
+}
+${themeContext}
+Note: Google Fonts ('Oswald', 'Playfair Display', 'Cormorant Garamond', 'Space Grotesk', 'Plus Jakarta Sans', 'Syne', 'JetBrains Mono', 'Inter') are preloaded in the sandbox. Apply them via style={{ fontFamily: ... }} for dramatic contrast!
+
+${compactMode ? COMPACT_COMPONENT_CATALOG : COMPONENT_CATALOG}
+
+${compactMode ? "" : MEDIA_BANK}${dynamicImgHint}${videoKeyframeHint}${clonedUrlHint}
+${mediaHint}${screenshotGroundingHint}
+${rules}
+
+CONVERSATIONAL vs CODE MODE:
+- If the user is just greeting you ("hi", "hello"), chatting normally, or asking a question/explanation/advice WITHOUT asking to build, edit, fix, or redesign code, respond naturally inside <reply>Your helpful conversational answer...</reply> with NO <file> blocks!
+- Otherwise (to build or modify the website), first decide your bespoke architecture inside <plan>...</plan> (after passing through all Design Intelligence layers above, with ZERO prebuilt templates), then return your code using ONLY this exact XML tag format (do NOT wrap in JSON or markdown fences):
+<plan>
+- Brand & Audience: ...
+- Hero Composition & Typography: ...
+- Selected "./components/ui" & Motion/Tech Primitives: ...
+</plan>
+<summary>1-2 concise sentences explaining what you built or updated</summary>
+<file path="/types.ts">
+// TypeScript interfaces
+</file>
+<file path="/mockData.ts">
+// Realistic mock data
+</file>
+<file path="/App.tsx">
+// Main React component
+</file>
+
+${isEdit ? `Current Files:${compactFiles}\n\n` : ""}User Request: "${userPrompt}"`;
+}
+
+export function normalizeFiles(files: GeneratedFiles): GeneratedFiles {
+  const out: GeneratedFiles = {};
+  for (const [k, v] of Object.entries(files)) {
+    let clean = k.startsWith("/") ? k : `/${k}`;
+    // Normalize /src/App.tsx -> /App.tsx, /src/components/... -> /components/...
+    if (clean.startsWith("/src/")) {
+      clean = clean.slice(4);
+    }
+    if (clean === "/index.tsx" || clean === "/main.tsx" || clean === "/index.html") {
+      continue;
+    }
+    if (
+      (clean === "/App.jsx" || clean === "/app/page.tsx" || clean === "/pages/index.tsx") &&
+      !("/App.tsx" in files)
+    ) {
+      clean = "/App.tsx";
+    }
+    if (KIT_PATHS.has(clean)) continue;
+    if (typeof v === "string") {
+      // Rewrite any sub-module UI kit imports to the single /components/ui.tsx file
+      let code = v
+        .replace(
+          /(from\s+["'](?:\.\.?\/)+components\/)ui-(?:core|3d|blocks|data)(["'])/g,
+          "$1ui$2"
+        )
+        .replace(
+          /(from\s+["']\.\/)ui-(?:core|3d|blocks|data)(["'])/g,
+          "$1ui$2"
+        );
+      if (
+        clean === "/App.tsx" &&
+        !/export\s+default\b/.test(code) &&
+        /\b(?:function|const|class)\s+App\b/.test(code)
+      ) {
+        code += "\nexport default App;\n";
+      }
+      out[clean] = code;
+    }
+  }
+  return out;
+}
+
+function sanitizeJsonStringLiterals(input: string): string {
+  let out = "";
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (inString) {
+      if (escaped) {
+        out += ch;
+        escaped = false;
+        continue;
+      }
+      if (ch === "\\") {
+        out += ch;
+        escaped = true;
+        continue;
+      }
+      if (ch === '"') {
+        inString = false;
+        out += ch;
+        continue;
+      }
+      const code = ch.charCodeAt(0);
+      if (ch === "\n") out += "\\n";
+      else if (ch === "\r") out += "\\r";
+      else if (ch === "\t") out += "\\t";
+      else if (code < 0x20) out += " ";
+      else out += ch;
+    } else {
+      if (ch === '"') inString = true;
+      out += ch;
+    }
+  }
+  return out;
+}
+
+export function parseLlmResponse(
+  raw: string | undefined,
+  currentFiles?: GeneratedFiles | null
+): LlmResponse {
+  if (!raw) throw new Error("Empty response from AI provider.");
+  const cleanedRaw = raw.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+
+  const fileRegex = /<file\s+path=["']([^"']+)["']\s*>([\s\S]*?)<\/file>/gi;
+  const extractedFiles: GeneratedFiles = {};
+  let match: RegExpExecArray | null;
+  while ((match = fileRegex.exec(cleanedRaw)) !== null) {
+    const filePath = match[1].trim();
+    const content = match[2]
+      .replace(/<theme>[\s\S]*?<\/theme>/gi, "")
+      .replace(/^\s*```[a-zA-Z]*\n?/, "")
+      .replace(/\n?```\s*$/, "")
+      .trim();
+    if (filePath && content) {
+      extractedFiles[filePath] = content;
+    }
+  }
+
+  const mergedWithDyad = applyDyadTagsToFiles(
+    currentFiles || null,
+    cleanedRaw,
+    extractedFiles
+  );
+
+  const sumMatch = cleanedRaw.match(/<summary>([\s\S]*?)<\/summary>/i);
+  const themeMatch = cleanedRaw.match(/<theme>([\s\S]*?)<\/theme>/i);
+  let themePatch: LlmResponse["themePatch"];
+  if (themeMatch?.[1]) {
+    try {
+      themePatch = JSON.parse(themeMatch[1].trim());
+    } catch {
+      // ignore malformed optional theme patch
+    }
+  }
+
+  const replyMatch = cleanedRaw.match(/<reply>([\s\S]*?)<\/reply>/i);
+  if (replyMatch?.[1]?.trim() && Object.keys(mergedWithDyad).length === 0 && !themePatch) {
+    return {
+      summary: replyMatch[1].trim(),
+      files: {},
+      isChatOnly: true,
+    };
+  }
+
+  if (Object.keys(mergedWithDyad).length > 0 || themePatch) {
+    return {
+      summary: sumMatch?.[1]?.trim() || (themePatch ? "Updated theme palette." : "Generated application files."),
+      files: normalizeFiles(mergedWithDyad),
+      themePatch,
+    };
+  }
+
+  const stripped = cleanedRaw
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+
+  const start = stripped.indexOf("{");
+  const end = stripped.lastIndexOf("}");
+  const jsonSlice =
+    start !== -1 && end > start ? stripped.slice(start, end + 1) : stripped;
+
+  let parsed: Partial<LlmResponse>;
+  try {
+    parsed = JSON.parse(jsonSlice) as Partial<LlmResponse>;
+  } catch {
+    try {
+      parsed = JSON.parse(
+        sanitizeJsonStringLiterals(jsonSlice)
+      ) as Partial<LlmResponse>;
+    } catch {
+      const codeBlockMatch = raw.match(/```(?:tsx|jsx|typescript|javascript)\n([\s\S]*?)```/i);
+      if (codeBlockMatch?.[1] && /export\s+default|function\s+App/i.test(codeBlockMatch[1])) {
+        return {
+          summary: "Generated application code.",
+          files: normalizeFiles({ "/App.tsx": codeBlockMatch[1].trim() }),
+        };
+      }
+      if (
+        cleanedRaw &&
+        !/^\{[\s\S]*\}$/.test(cleanedRaw) &&
+        !/<(?:file|search-replace)|<<<<<<<\s*SEARCH|export\s+(?:default|const|function)/i.test(
+          cleanedRaw
+        )
+      ) {
+        return {
+          summary: cleanedRaw.replace(/<\/?(summary|reply|thought)>/gi, "").trim(),
+          files: {},
+          isChatOnly: true,
+        };
+      }
+      throw new Error("AI response did not include any <file> blocks or files object.");
+    }
+  }
+
+  if (!parsed.files || typeof parsed.files !== "object") {
+    throw new Error("AI response did not include any <file> blocks or files object.");
+  }
+  return {
+    summary: parsed.summary || "Updated project files.",
+    files: normalizeFiles(parsed.files),
+  };
+}

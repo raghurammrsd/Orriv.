@@ -1,0 +1,507 @@
+import { NextRequest, NextResponse } from "next/server";
+import { transform } from "sucrase";
+import {
+  detectProviderFromKey,
+  discoverAccessibleModel,
+  listAccessibleModels,
+  runByokLlm,
+  runVisionCritique,
+} from "@/lib/llm";
+import { resolveImageSearchCallsInFiles, resolveTopicImages } from "@/lib/imageResolver";
+import {
+  extractTargetUrlFromPrompt,
+  fetchSiteBlueprintFromUrl,
+} from "@/lib/urlCloner";
+import type {
+  AestheticId,
+  ButtonStyleId,
+  GeneratedFiles,
+  LlmProvider,
+  SitePlanBrief,
+  ThemeConfig,
+} from "@/lib/types";
+import type { DeviceTarget } from "@/lib/blueprints";
+
+export const maxDuration = 60;
+
+function countDistinctUiImports(files: GeneratedFiles): number {
+  const names = new Set<string>();
+  const re = /import\s*\{([^}]+)\}\s*from\s*["'](?:\.\.?\/)+components\/ui["']/g;
+  for (const src of Object.values(files)) {
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(src)) !== null) {
+      for (const part of m[1].split(",")) {
+        const clean = part.trim().split(/\s+as\s+/)[0]?.trim();
+        if (clean) names.add(clean);
+      }
+    }
+  }
+  return names.size;
+}
+
+const MOTION_UIUX_PRIMITIVES = [
+  "TelemetryHUD",
+  "TerminalCommandDeck",
+  "SystemArchitectureFlow",
+  "InteractiveSpecComparator",
+  "AriaDialogModal",
+  "AriaSelect",
+  "AriaTabs",
+  "ActivityGauge",
+  "MetricSparklineCard",
+  "CommandMenu",
+  "FilterableDataTable",
+  "SmoothScrollShell",
+  "KineticTypography",
+  "ShaderImagePlane",
+  "Choreographed3DStage",
+  "HorizontalStoryTrack",
+  "SVGPathReveal",
+  "CinematicParticleOverlay",
+  "ThreeShowcaseCanvas",
+  "Product3DStage",
+  "CompareSlider",
+  "BentoGrid",
+  "Marquee",
+  "GlareHover",
+  "MagicCard",
+  "BorderBeam",
+  "AnimatedBeams",
+  "MacbookScrollStage",
+  "Lens",
+  "Reveal",
+  "anime(",
+];
+
+function countMotionUiUxPrimitives(files: GeneratedFiles): number {
+  const combined = Object.values(files).join("\n");
+  let count = 0;
+  for (const token of MOTION_UIUX_PRIMITIVES) {
+    if (combined.includes(token)) count += 1;
+  }
+  return count;
+}
+
+async function applyQualityParityPass(params: {
+  result: Awaited<ReturnType<typeof runByokLlm>>;
+  body: {
+    provider?: LlmProvider | "auto";
+    model?: string | null;
+    aesthetic?: AestheticId;
+    buttonStyle?: ButtonStyleId;
+    blueprintId?: string | null;
+    deviceTarget?: DeviceTarget;
+    mediaAssets?: { key: string; kind: "image" | "video" }[];
+    themeConfig?: ThemeConfig | null;
+    prompt?: string;
+    currentFiles?: GeneratedFiles | null;
+  };
+  apiKey: string | null;
+  onStatus?: (msg: string) => void;
+}) {
+  const { result, body, apiKey, onStatus } = params;
+  const isInitialBuild = !body.currentFiles || Object.keys(body.currentFiles).length === 0;
+  if (!isInitialBuild) return result;
+
+  const appCode = result.files["/App.tsx"] || "";
+  const appLines = appCode.split("\n").length;
+  const uiCount = countDistinctUiImports(result.files);
+  const motionUiUxCount = countMotionUiUxPrimitives(result.files);
+  const missingTheme = !result.themePatch && body.themeConfig?.isAuto !== false;
+  const missingNavbar = !/GlassNavbar|SidebarLayout|<nav\b/i.test(appCode);
+  const emptyImageHero = /<ImageHero\b(?![^>]*imageUrl\s*=)/i.test(appCode);
+  const usesGenericHeroSplit = /<HeroSplit\b|<HeroCentered\b|<Hero3DParallax\b/i.test(appCode);
+  const needsUpgrade =
+    !appCode ||
+    appLines < 65 ||
+    /\bTODO\b|placeholder\s+content/i.test(appCode) ||
+    uiCount < 4 ||
+    motionUiUxCount < 2 ||
+    usesGenericHeroSplit ||
+    missingTheme ||
+    missingNavbar ||
+    emptyImageHero;
+
+  if (!needsUpgrade) return result;
+
+  onStatus?.("Orriv Craft Gate: Refining layout, typography & motion...");
+  try {
+    const expanded = await runByokLlm({
+      provider: result.usedProvider || body.provider || "auto",
+      apiKey,
+      model: result.usedModel || body.model || null,
+      aesthetic: body.aesthetic || "auto",
+      buttonStyle: body.buttonStyle || "auto",
+      blueprintId: body.blueprintId || null,
+      deviceTarget: body.deviceTarget || "desktop",
+      mediaAssets: body.mediaAssets || [],
+      themeConfig: body.themeConfig || null,
+      prompt: `Polish and upgrade this website for "${(body.prompt || "").trim()}" using Orriv's Design & Motion Component System:
+1. Ensure <theme>{"mode":"light"|"dark","name":"...","tokens":{"bg":"#...","surface":"#...","primary":"#...","primaryFg":"#...","accent":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> is emitted with brand-authentic colors (never default #2563eb SaaS blue unless requested) and all surfaces/buttons use var(--bg), var(--surface), var(--primary), var(--primary-fg), var(--text).
+2. Ensure <GlassNavbar logo="<Brand Name>" links={[...]} /> is rendered at the top, every <ImageHero> / <MediaCard> / <ShaderImagePlane> has imageUrl="IMAGE_SEARCH(\\"specific descriptive subject\\")" without fictional brand names, and at least 4 distinct "./components/ui" primitives are used.
+3. MANDATORY MOTION & UI/UX PRO MAX UPGRADE: Compose at least 3 category-appropriate interactive/motion primitives from "./components/ui" (e.g., Reveal with clip-reveal/blur-in, ParallaxSection, ShaderImagePlane, Choreographed3DStage, HorizontalStoryTrack, CompareSlider, Lens, BentoGrid, MagicCard, BorderBeam, AnimatedBeams, MacbookScrollStage, SVGPathReveal, KineticTypography, or animejs timelines) tailored to the brand—vary motion by industry instead of repeating the same effect. Remove any generic pill-badge-above-H1 + 3-KPI stat strip or HeroSplit/HeroCentered if present.`,
+      currentFiles: result.files,
+    });
+    const healedExpanded = healGeneratedFiles(expanded.files);
+    const merged = { ...result.files, ...healedExpanded };
+    if (!findFirstCompileError(merged)) {
+      return {
+        ...result,
+        files: merged,
+        themePatch: expanded.themePatch || result.themePatch,
+        summary: expanded.summary || result.summary,
+      };
+    }
+  } catch {
+    // Keep compiled Pass 1 result if Pass 2 fails
+  }
+  return result;
+}
+
+function healGeneratedFiles(files: GeneratedFiles): GeneratedFiles {
+  const healed: GeneratedFiles = {};
+  const hooks = ["useState", "useEffect", "useMemo", "useRef", "useCallback"];
+  for (const [rawPath, rawSource] of Object.entries(files)) {
+    const path = rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
+    let source = rawSource
+      .replace(/^\s*```[a-zA-Z]*\n?/, "")
+      .replace(/\n?```\s*$/, "");
+
+    if (/\.(tsx|jsx)$/.test(path)) {
+      const missingHooks = hooks.filter(
+        (h) =>
+          new RegExp(`\\b${h}\\s*\\(`).test(source) &&
+          !new RegExp(`import\\s+[^;]*\\b${h}\\b`).test(source)
+      );
+      if (missingHooks.length > 0 && !/import\s+.*from\s+["']react["']/.test(source)) {
+        source = `import React, { ${missingHooks.join(", ")} } from "react";\n${source}`;
+      }
+    }
+    healed[path] = source;
+  }
+  return healed;
+}
+
+function findFirstCompileError(
+  files: GeneratedFiles
+): { path: string; message: string; snippet: string } | null {
+  const keys = Object.keys(files);
+  if (keys.length > 0 && !keys.some((k) => /^\/?(?:App|app\/page)\.(?:tsx?|jsx?)$/i.test(k))) {
+    return {
+      path: "/App.tsx",
+      message: "Missing required entry file /App.tsx (export default function App()).",
+      snippet: "",
+    };
+  }
+  for (const [rawPath, source] of Object.entries(files)) {
+    const path = rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
+    if (!/\.(tsx?|jsx?)$/.test(path)) continue;
+    try {
+      transform(source, {
+        transforms: ["typescript", "jsx", "imports"],
+        jsxRuntime: "classic",
+        filePath: path,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const snippet = source.split("\n").slice(0, 25).join("\n");
+      return { path, message: `${path}: ${msg}`, snippet };
+    }
+  }
+  return null;
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const apiKey = req.headers.get("x-api-key");
+    const body = (await req.json()) as {
+      provider?: LlmProvider | "auto";
+      model?: string;
+      aesthetic?: AestheticId;
+      buttonStyle?: ButtonStyleId;
+      blueprintId?: string | null;
+      deviceTarget?: DeviceTarget;
+      mediaAssets?: { key: string; kind: "image" | "video" }[];
+      themeConfig?: ThemeConfig | null;
+      sitePlan?: SitePlanBrief | null;
+      prompt?: string;
+      currentFiles?: GeneratedFiles | null;
+      critiqueMode?: boolean;
+      screenshotDataUrl?: string;
+      referenceImageDataUrl?: string;
+      videoKeyframes?: string[];
+      stream?: boolean;
+      testConnection?: boolean;
+    };
+
+    if (body.testConnection) {
+      const effectiveKey = apiKey?.trim() || process.env.GEMINI_API_KEY?.trim() || "";
+      if (!effectiveKey) {
+        return NextResponse.json(
+          { ok: false, error: "Please paste an API key or Ollama URL." },
+          { status: 400 }
+        );
+      }
+      const prov = detectProviderFromKey(effectiveKey);
+      const [discovered, models] = await Promise.all([
+        discoverAccessibleModel(prov, effectiveKey, ""),
+        listAccessibleModels(prov, effectiveKey),
+      ]);
+      if (!discovered && prov !== "gemini") {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: `Detected ${prov.toUpperCase()}, but could not verify key or list accessible models.`,
+          },
+          { status: 401 }
+        );
+      }
+      return NextResponse.json({
+        ok: true,
+        provider: prov,
+        model: discovered || "auto",
+        models,
+        message: `Detected ${prov.toUpperCase()} · Ready with ${discovered || "auto model"}`,
+      });
+    }
+
+    if (body.critiqueMode && body.screenshotDataUrl) {
+      const critique = await runVisionCritique({
+        apiKey,
+        model: body.model,
+        screenshotDataUrl: body.screenshotDataUrl,
+        prompt:
+          body.prompt?.trim() ||
+          "Critique this rendered website screenshot for visual hierarchy, typography, spacing, contrast, alignment, and polish. Give 4 concise, actionable bullet points.",
+      });
+      return NextResponse.json({ critique });
+    }
+
+    if (!body.prompt?.trim()) {
+      return NextResponse.json(
+        { error: "Prompt cannot be empty." },
+        { status: 400 }
+      );
+    }
+
+    const targetUrl = extractTargetUrlFromPrompt(body.prompt || "");
+    const [dynamicImageUrls, clonedSiteContext] = await Promise.all([
+      !body.currentFiles ? resolveTopicImages(body.prompt.trim(), 4) : Promise.resolve([]),
+      targetUrl ? fetchSiteBlueprintFromUrl(targetUrl) : Promise.resolve(null),
+    ]);
+
+    if (body.stream) {
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(controller) {
+          const emit = (payload: unknown) => {
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+          };
+          try {
+            emit({ type: "status", message: "Planning architecture & resolving media..." });
+            const result = await runByokLlm({
+              provider: body.provider || "auto",
+              apiKey,
+              model: body.model || null,
+              aesthetic: body.aesthetic || "auto",
+              buttonStyle: body.buttonStyle || "auto",
+              blueprintId: body.blueprintId || null,
+              deviceTarget: body.deviceTarget || "desktop",
+              mediaAssets: body.mediaAssets || [],
+              themeConfig: body.themeConfig || null,
+              sitePlan: body.sitePlan || null,
+              referenceImageDataUrl: body.referenceImageDataUrl || null,
+              videoKeyframes: body.videoKeyframes || [],
+              dynamicImageUrls,
+              clonedSiteContext,
+              onChunk: (chunk) => emit({ type: "chunk", chunk }),
+              prompt: (body.prompt || "").trim(),
+              currentFiles: body.currentFiles || null,
+            });
+            if (result.isChatOnly) {
+              emit({ type: "done", result });
+              return;
+            }
+            emit({ type: "status", message: "Validating TypeScript & live preview..." });
+            if (result.isChatOnly) {
+      return NextResponse.json(result);
+    }
+
+    result.files = healGeneratedFiles(result.files);
+            for (let fixPass = 0; fixPass < 2; fixPass++) {
+              const fullProject = { ...(body.currentFiles || {}), ...result.files };
+              const compileErr = findFirstCompileError(fullProject);
+              if (!compileErr) break;
+              emit({ type: "status", message: `Auto-repairing ${compileErr.path}...` });
+              try {
+                const repair = await runByokLlm({
+                  provider: result.usedProvider || body.provider || "auto",
+                  apiKey,
+                  model: result.usedModel || body.model || null,
+                  aesthetic: body.aesthetic || "auto",
+                  buttonStyle: body.buttonStyle || "auto",
+                  blueprintId: body.blueprintId || null,
+                  deviceTarget: body.deviceTarget || "desktop",
+                  mediaAssets: body.mediaAssets || [],
+                  themeConfig: body.themeConfig || null,
+                  prompt: `Fix ONLY this exact TypeScript/JSX compile error without removing any features: ${compileErr.message}\n\nTop of ${compileErr.path}:\n\`\`\`tsx\n${compileErr.snippet}\n\`\`\`\nReturn the complete fixed <file path="${compileErr.path}"> with valid TypeScript/JSX syntax and balanced tags.`,
+                  currentFiles: fullProject,
+                });
+                result.files = healGeneratedFiles({ ...result.files, ...repair.files });
+              } catch {
+                break;
+              }
+            }
+            const gate1Result = await applyQualityParityPass({
+              result,
+              body,
+              apiKey,
+              onStatus: (msg) => emit({ type: "status", message: msg }),
+            });
+            // Orriv Code Gate: Code Quality & TypeScript Compile Verification
+            emit({ type: "status", message: "Orriv Code Gate: Verifying TypeScript & syntax..." });
+            gate1Result.files = healGeneratedFiles(gate1Result.files);
+            const postGateErr = findFirstCompileError({
+              ...(body.currentFiles || {}),
+              ...gate1Result.files,
+            });
+            if (postGateErr) {
+              try {
+                const repair = await runByokLlm({
+                  provider: gate1Result.usedProvider || body.provider || "auto",
+                  apiKey,
+                  model: gate1Result.usedModel || body.model || null,
+                  aesthetic: body.aesthetic || "auto",
+                  buttonStyle: body.buttonStyle || "auto",
+                  blueprintId: body.blueprintId || null,
+                  deviceTarget: body.deviceTarget || "desktop",
+                  mediaAssets: body.mediaAssets || [],
+                  themeConfig: body.themeConfig || null,
+                  prompt: `Fix ONLY this exact TypeScript/JSX compile error: ${postGateErr.message}\n\n${postGateErr.snippet}\nReturn fixed <file path="${postGateErr.path}">.`,
+                  currentFiles: { ...(body.currentFiles || {}), ...gate1Result.files },
+                });
+                const repaired = healGeneratedFiles({ ...gate1Result.files, ...repair.files });
+                if (!findFirstCompileError({ ...(body.currentFiles || {}), ...repaired })) {
+                  gate1Result.files = repaired;
+                }
+              } catch {
+                // keep validated files
+              }
+            }
+            const finalResult = gate1Result;
+            emit({ type: "status", message: "Orriv Media Engine: Resolving photography..." });
+            finalResult.files = await resolveImageSearchCallsInFiles(
+              finalResult.files,
+              body.prompt || "",
+              {
+                unsplashKey: (body as { unsplashKey?: string }).unsplashKey,
+                pexelsKey: (body as { pexelsKey?: string }).pexelsKey,
+              }
+            );
+            emit({ type: "done", result: finalResult });
+          } catch (err) {
+            emit({
+              type: "error",
+              error: err instanceof Error ? err.message : "Generation failed",
+            });
+          } finally {
+            controller.close();
+          }
+        },
+      });
+      return new Response(stream, {
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          Connection: "keep-alive",
+        },
+      });
+    }
+
+    const result = await runByokLlm({
+      provider: body.provider || "auto",
+      apiKey,
+      model: body.model || null,
+      aesthetic: body.aesthetic || "auto",
+      buttonStyle: body.buttonStyle || "auto",
+      blueprintId: body.blueprintId || null,
+      deviceTarget: body.deviceTarget || "desktop",
+      mediaAssets: body.mediaAssets || [],
+      themeConfig: body.themeConfig || null,
+      sitePlan: body.sitePlan || null,
+      referenceImageDataUrl: body.referenceImageDataUrl || null,
+      videoKeyframes: body.videoKeyframes || [],
+      dynamicImageUrls,
+      clonedSiteContext,
+      prompt: body.prompt.trim(),
+      currentFiles: body.currentFiles || null,
+    });
+
+    if (result.isChatOnly) {
+      return NextResponse.json(result);
+    }
+
+    result.files = healGeneratedFiles(result.files);
+
+    for (let fixPass = 0; fixPass < 2; fixPass++) {
+      const fullProject = { ...(body.currentFiles || {}), ...result.files };
+      const compileErr = findFirstCompileError(fullProject);
+      if (!compileErr) break;
+      try {
+        const repair = await runByokLlm({
+          provider: result.usedProvider || body.provider || "auto",
+          apiKey,
+          model: result.usedModel || body.model || null,
+          aesthetic: body.aesthetic || "auto",
+          buttonStyle: body.buttonStyle || "auto",
+          blueprintId: body.blueprintId || null,
+          deviceTarget: body.deviceTarget || "desktop",
+          mediaAssets: body.mediaAssets || [],
+          themeConfig: body.themeConfig || null,
+          prompt: `Fix ONLY this exact TypeScript/JSX compile error without removing any features: ${compileErr.message}\n\nTop of ${compileErr.path}:\n\`\`\`tsx\n${compileErr.snippet}\n\`\`\`\nReturn the complete fixed <file path="${compileErr.path}"> with valid TypeScript/JSX syntax and balanced tags.`,
+          currentFiles: fullProject,
+        });
+        result.files = healGeneratedFiles({ ...result.files, ...repair.files });
+      } catch {
+        break;
+      }
+    }
+
+    // Roll back any non-entry broken file on follow-up edits so a single bad diff never breaks the app
+    if (body.currentFiles) {
+      const remainingErr = findFirstCompileError({
+        ...body.currentFiles,
+        ...result.files,
+      });
+      if (remainingErr && body.currentFiles[remainingErr.path]) {
+        delete result.files[remainingErr.path];
+      }
+    }
+
+    const upgradedResult = await applyQualityParityPass({
+      result,
+      body,
+      apiKey,
+    });
+
+    upgradedResult.files = await resolveImageSearchCallsInFiles(
+      upgradedResult.files,
+      body.prompt || ""
+    );
+
+    return NextResponse.json(upgradedResult);
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Failed to generate app.";
+    const status = /Missing API key|supports Google Gemini|cannot be empty/i.test(message)
+      ? 400
+      : /API_KEY_INVALID|invalid.*key|unauthorized|401|403/i.test(message)
+        ? 401
+        : /429|RESOURCE_EXHAUSTED|rate.?limit|quota/i.test(message)
+          ? 429
+          : /TimeoutError|timed out|AbortError/i.test(message)
+            ? 504
+            : 500;
+    return NextResponse.json({ error: message }, { status });
+  }
+}

@@ -1,0 +1,1160 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  SandpackProvider,
+  SandpackLayout,
+  SandpackCodeEditor,
+  SandpackFileExplorer,
+} from "@codesandbox/sandpack-react";
+import { transform } from "sucrase";
+import { RotateCw, ExternalLink } from "lucide-react";
+import {
+  type GeneratedFiles,
+  type ThemeConfig,
+  type UploadedMediaAsset,
+} from "@/lib/types";
+import { themeToCssVariables } from "@/lib/colorMath";
+import { DEFAULT_LIGHT_THEME } from "@/lib/palettes";
+import { UI_KIT_FILES } from "@/lib/uiKit";
+import type {
+  BrowserTestReport,
+  LiveDomAudit,
+} from "@/lib/quality/quality-types";
+import {
+  normalizeComputedColor,
+  type PageSectionInfo,
+  type VisualElementInfo,
+} from "@/lib/visualEditorSync";
+
+export type ViewportMode = "desktop" | "tablet" | "mobile";
+
+const SAFE_INDEX_TSX = `import React from "react";
+import { createRoot } from "react-dom/client";
+import "./theme.css";
+import * as AppModule from "./App";
+const App = (AppModule as any).default || (AppModule as any).App;
+
+class ErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { error: Error | null }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  componentDidCatch(error: Error) {
+    window.parent?.postMessage(
+      { type: "OPENBOLT_RUNTIME_ERROR", message: error.message },
+      "*"
+    );
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="min-h-screen bg-zinc-950 text-rose-300 p-6 font-mono text-xs">
+          <div className="max-w-2xl mx-auto rounded-xl border border-rose-800 bg-rose-950/40 p-4 space-y-2">
+            <div className="font-bold text-sm text-rose-200">Runtime / Module Error</div>
+            <pre className="whitespace-pre-wrap break-words">{this.state.error.message}</pre>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const rootEl = document.getElementById("root")!;
+const root = createRoot(rootEl);
+root.render(
+  <ErrorBoundary>
+    <App />
+  </ErrorBoundary>
+);
+window.parent?.postMessage({ type: "OPENBOLT_PREVIEW_READY" }, "*");
+`;
+
+export interface CreativeFxConfig {
+  meshGlow: boolean;
+  cyberGrid: boolean;
+  filmGrain: boolean;
+  scrollProgress: boolean;
+  intensity: number;
+}
+
+export const DEFAULT_CREATIVE_FX: CreativeFxConfig = {
+  meshGlow: false,
+  cyberGrid: false,
+  filmGrain: false,
+  scrollProgress: false,
+  intensity: 40,
+};
+
+export function creativeFxToCss(fx: CreativeFxConfig): string {
+  const alpha = Math.max(0.08, Math.min(0.65, fx.intensity / 100));
+  const layers: string[] = [];
+  if (fx.meshGlow) {
+    layers.push(
+      `body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0; background: radial-gradient(circle at 15% 15%, color-mix(in srgb, var(--primary, #2563eb) ${Math.round(alpha * 45)}%, transparent), transparent 48%), radial-gradient(circle at 85% 20%, color-mix(in srgb, var(--accent, #8b5cf6) ${Math.round(alpha * 40)}%, transparent), transparent 45%); }`
+    );
+  }
+  if (fx.cyberGrid) {
+    layers.push(
+      `#root::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 1; background-image: linear-gradient(to right, rgba(99,102,241,${(alpha * 0.28).toFixed(2)}) 1px, transparent 1px), linear-gradient(to bottom, rgba(99,102,241,${(alpha * 0.28).toFixed(2)}) 1px, transparent 1px); background-size: 36px 36px; }`
+    );
+  }
+  if (fx.filmGrain) {
+    layers.push(
+      `body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 40; opacity: ${(alpha * 0.6).toFixed(2)}; background-image: radial-gradient(rgba(128,128,128,0.22) 1px, transparent 0); background-size: 14px 14px; }`
+    );
+  }
+  return layers.join("\n");
+}
+
+interface Props {
+  files: GeneratedFiles;
+  viewMode: "preview" | "code";
+  viewport: ViewportMode;
+  themeConfig?: ThemeConfig;
+  creativeFx?: CreativeFxConfig;
+  isFullscreen?: boolean;
+  uploadedMedia?: UploadedMediaAsset[];
+  isAutoRetrying?: boolean;
+  visualEditMode?: boolean;
+  onErrorChange?: (error: string | null) => void;
+  onDomAudit?: (audit: LiveDomAudit) => void;
+  onBrowserTestReport?: (report: BrowserTestReport) => void;
+  onSelectVisualElement?: (el: VisualElementInfo) => void;
+  onSectionsChange?: (sections: PageSectionInfo[]) => void;
+  onElementDragged?: (obId: string, tx: number, ty: number) => void;
+  onRegisterVisualBridge?: (postMsg: (msg: unknown) => void) => void;
+}
+
+function buildPreviewDocument(
+  files: Record<string, string>,
+  themeCss: string
+): { html: string; compileError: string | null } {
+  const compiledModules: Record<string, string> = {};
+  const extraCss: string[] = [];
+
+  for (const [rawPath, source] of Object.entries(files)) {
+    const path = rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
+    if (path.endsWith(".css")) {
+      if (path !== "/theme.css") extraCss.push(source);
+      continue;
+    }
+    if (!/\.(tsx?|jsx?)$/.test(path)) continue;
+
+    try {
+      const cacheKey = `${path}::${source.length}::${source.slice(0, 64)}::${source.slice(-64)}`;
+      const wCache = (globalThis as { __ORRIV_SUCRASE_CACHE__?: Map<string, string> });
+      if (!wCache.__ORRIV_SUCRASE_CACHE__) wCache.__ORRIV_SUCRASE_CACHE__ = new Map();
+      const cached = wCache.__ORRIV_SUCRASE_CACHE__.get(cacheKey);
+      if (cached) {
+        compiledModules[path] = cached;
+        continue;
+      }
+      const result = transform(source, {
+        transforms: ["typescript", "jsx", "imports"],
+        jsxRuntime: "classic",
+        filePath: path,
+      });
+      // Validate JS syntax immediately so any stray TS '?' or malformed syntax triggers background auto-fix
+      try {
+        new Function("require", "module", "exports", "React", result.code);
+      } catch (syntaxErr) {
+        const sMsg = syntaxErr instanceof Error ? syntaxErr.message : String(syntaxErr);
+        const badLines = result.code
+          .split("\n")
+          .filter((l) => l.includes("?:") || l.includes(" ? ") === false && l.includes("?"))
+          .slice(0, 3)
+          .join(" | ");
+        throw new Error(sMsg + (badLines ? ` (check near: ${badLines.slice(0, 140)})` : ""));
+      }
+      if (wCache.__ORRIV_SUCRASE_CACHE__.size > 120) wCache.__ORRIV_SUCRASE_CACHE__.clear();
+      wCache.__ORRIV_SUCRASE_CACHE__.set(cacheKey, result.code);
+      compiledModules[path] = result.code;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const safeMsg = msg
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+      return {
+        compileError: `${path}: ${msg}`,
+        html: `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8" /></head>
+<body style="margin:0;background:#09090b;color:#fda4af;font-family:ui-monospace,monospace;padding:24px;">
+  <div style="max-width:720px;margin:0 auto;border:1px solid #881337;background:rgba(76,5,25,0.4);border-radius:12px;padding:16px;">
+    <div style="font-weight:700;font-size:14px;color:#fecdd3;margin-bottom:8px;">Compile Error in ${path}</div>
+    <pre style="white-space:pre-wrap;word-break:break-word;margin:0;font-size:12px;">${safeMsg}</pre>
+  </div>
+</body>
+</html>`,
+      };
+    }
+  }
+
+  const safeModulesJson = JSON.stringify(compiledModules).replace(/<\//g, "<\\/");
+  const combinedCss = `theme { display: none !important; }\nhtml, body { overflow-x: hidden; max-width: 100%; }\n${themeCss}\n${extraCss.join("\n")}`.replace(/<\//g, "<\\/");
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="preconnect" href="https://esm.sh" crossorigin />
+  <link rel="preconnect" href="https://cdn.tailwindcss.com" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <script type="importmap">
+    {
+      "imports": {
+        "react": "https://esm.sh/react@18.3.1",
+        "react/": "https://esm.sh/react@18.3.1/",
+        "react-dom": "https://esm.sh/react-dom@18.3.1",
+        "react-dom/": "https://esm.sh/react-dom@18.3.1/",
+        "react-dom/client": "https://esm.sh/react-dom@18.3.1/client"
+      }
+    }
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;500;600;700&family=Oswald:wght@500;700&family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;600;700&family=Space+Grotesk:wght@500;700&family=Syne:wght@600;700;800&display=swap" />
+  <style id="openbolt-theme-css">${combinedCss}</style>
+</head>
+<body>
+  <div id="root"></div>
+  <script>
+    (function() {
+      function makeMemoryStorage() {
+        var store = Object.create(null);
+        return {
+          getItem: function(k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
+          setItem: function(k, v) { store[String(k)] = String(v); },
+          removeItem: function(k) { delete store[String(k)]; },
+          clear: function() { store = Object.create(null); },
+          key: function(i) { return Object.keys(store)[i] || null; },
+          get length() { return Object.keys(store).length; }
+        };
+      }
+      try {
+        var testKey = "__openbolt_test__";
+        window.localStorage.setItem(testKey, "1");
+        window.localStorage.removeItem(testKey);
+      } catch (e) {
+        try {
+          Object.defineProperty(window, "localStorage", { value: makeMemoryStorage(), configurable: true });
+          Object.defineProperty(window, "sessionStorage", { value: makeMemoryStorage(), configurable: true });
+        } catch (err) {}
+      }
+
+      document.addEventListener("click", function(ev) {
+        if (window.__OB_VISUAL_MODE__) return;
+        var el = ev.target && ev.target.closest ? ev.target.closest("a") : null;
+        if (!el) return;
+        var href = (el.getAttribute("href") || "").trim();
+        if (/^(mailto:|tel:)/i.test(href)) return;
+        ev.preventDefault();
+        var sectionId = "";
+        if (href.startsWith("#") && href.length > 1) {
+          sectionId = href.slice(1);
+        } else if (href.startsWith("/") && href.length > 1 && !href.startsWith("//")) {
+          sectionId = href.slice(1).split(/[?#]/)[0];
+          try {
+            window.location.hash = "#" + href;
+            window.dispatchEvent(new HashChangeEvent("hashchange"));
+          } catch (e) {}
+        }
+        if (sectionId) {
+          var target = document.getElementById(sectionId) || document.getElementById(sectionId.toLowerCase());
+          if (target && target.scrollIntoView) {
+            target.scrollIntoView({ behavior: "smooth" });
+            return;
+          }
+        }
+        if (href === "#" || href === "/") {
+          try { window.location.hash = "#/"; } catch (e) {}
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      }, true);
+
+      document.addEventListener("submit", function(ev) {
+        if (!ev.defaultPrevented) ev.preventDefault();
+      }, false);
+    })();
+
+    window.__OB_VISUAL_MODE__ = false;
+    var obIdCounter = 1;
+    var obHoverBox = null;
+    var obSelectedId = null;
+    var obDragState = null;
+
+    function ensureHoverBox() {
+      if (obHoverBox) return obHoverBox;
+      obHoverBox = document.createElement("div");
+      obHoverBox.id = "__ob_hover_box__";
+      obHoverBox.style.cssText = "position:fixed;pointer-events:none;z-index:999999;border:2px solid #2563eb;background:rgba(37,99,235,0.06);border-radius:4px;display:none;transition:all 60ms ease;";
+      var badge = document.createElement("span");
+      badge.id = "__ob_hover_badge__";
+      badge.style.cssText = "position:absolute;top:-20px;left:-2px;background:#2563eb;color:#fff;font-size:10px;font-family:ui-monospace,monospace;padding:1px 6px;border-radius:4px 4px 0 0;white-space:nowrap;";
+      obHoverBox.appendChild(badge);
+      document.body.appendChild(obHoverBox);
+      return obHoverBox;
+    }
+
+    function updateHoverBoxForEl(el, labelSuffix) {
+      if (!el) return;
+      var box = ensureHoverBox();
+      var rect = el.getBoundingClientRect();
+      box.style.display = "block";
+      box.style.top = rect.top + "px";
+      box.style.left = rect.left + "px";
+      box.style.width = rect.width + "px";
+      box.style.height = rect.height + "px";
+      var badge = document.getElementById("__ob_hover_badge__");
+      if (badge) badge.textContent = el.tagName.toLowerCase() + (labelSuffix || "");
+    }
+
+    function collectAndPostSections() {
+      try {
+        var nodes = Array.prototype.slice.call(document.querySelectorAll("nav, header, section, footer"));
+        var list = nodes.slice(0, 20).map(function(el, idx) {
+          if (!el.getAttribute("data-ob-sec")) {
+            el.setAttribute("data-ob-sec", "sec-" + idx + "-" + Date.now());
+          }
+          var heading = el.querySelector("h1, h2, h3");
+          var rawLabel = heading ? (heading.textContent || "").trim() : (el.tagName.toLowerCase() + " #" + (idx + 1));
+          return {
+            obId: el.getAttribute("data-ob-sec"),
+            tagName: el.tagName.toLowerCase(),
+            label: rawLabel.slice(0, 36) || el.tagName.toLowerCase(),
+            hidden: el.style.display === "none"
+          };
+        });
+        window.parent.postMessage({ type: "OPENBOLT_SECTIONS_LIST", sections: list }, "*");
+      } catch (e) {}
+    }
+
+    document.addEventListener("mousemove", function(ev) {
+      if (!window.__OB_VISUAL_MODE__) {
+        if (obHoverBox) obHoverBox.style.display = "none";
+        return;
+      }
+      if (obDragState) {
+        var dx = Math.round(ev.clientX - obDragState.startX);
+        var dy = Math.round(ev.clientY - obDragState.startY);
+        var nx = obDragState.origTx + dx;
+        var ny = obDragState.origTy + dy;
+        obDragState.el.style.position = "relative";
+        obDragState.el.style.transform = "translate(" + nx + "px, " + ny + "px)";
+        obDragState.el.setAttribute("data-ob-tx", String(nx));
+        obDragState.el.setAttribute("data-ob-ty", String(ny));
+        updateHoverBoxForEl(obDragState.el, " (" + nx + ", " + ny + ")");
+        return;
+      }
+      var el = ev.target;
+      if (!el || el === document.body || el === document.documentElement || (el.id && el.id.indexOf("__ob_") === 0)) return;
+      updateHoverBoxForEl(el, "");
+    }, true);
+
+    document.addEventListener("mousedown", function(ev) {
+      if (!window.__OB_VISUAL_MODE__) return;
+      var el = ev.target;
+      if (!el || el === document.body || el === document.documentElement || (el.id && el.id.indexOf("__ob_") === 0)) return;
+      if (obSelectedId && el.getAttribute("data-ob-id") === obSelectedId) {
+        ev.preventDefault();
+        obDragState = {
+          el: el,
+          obId: obSelectedId,
+          startX: ev.clientX,
+          startY: ev.clientY,
+          origTx: Number(el.getAttribute("data-ob-tx") || "0"),
+          origTy: Number(el.getAttribute("data-ob-ty") || "0")
+        };
+      }
+    }, true);
+
+    document.addEventListener("mouseup", function() {
+      if (!obDragState) return;
+      var nx = Number(obDragState.el.getAttribute("data-ob-tx") || "0");
+      var ny = Number(obDragState.el.getAttribute("data-ob-ty") || "0");
+      window.parent.postMessage({
+        type: "OPENBOLT_ELEMENT_DRAGGED",
+        obId: obDragState.obId,
+        translateX: nx,
+        translateY: ny
+      }, "*");
+      obDragState = null;
+    }, true);
+
+    document.addEventListener("click", function(ev) {
+      if (!window.__OB_VISUAL_MODE__) return;
+      var el = ev.target;
+      if (!el || el === document.body || el === document.documentElement || (el.id && el.id.indexOf("__ob_") === 0)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!el.getAttribute("data-ob-id")) {
+        el.setAttribute("data-ob-id", "ob-" + (obIdCounter++));
+      }
+      obSelectedId = el.getAttribute("data-ob-id");
+      if (!el.getAttribute("data-ob-orig-text")) {
+        el.setAttribute("data-ob-orig-text", (el.textContent || "").trim());
+      }
+      var cs = window.getComputedStyle(el);
+      window.parent.postMessage({
+        type: "OPENBOLT_ELEMENT_SELECTED",
+        element: {
+          obId: obSelectedId,
+          tagName: el.tagName.toLowerCase(),
+          text: (el.textContent || "").trim(),
+          originalText: el.getAttribute("data-ob-orig-text") || (el.textContent || "").trim(),
+          fontSize: cs.fontSize || "",
+          fontWeight: cs.fontWeight || "",
+          color: cs.color || "",
+          backgroundColor: cs.backgroundColor || "",
+          borderRadius: cs.borderRadius || "",
+          padding: cs.padding || "",
+          textAlign: cs.textAlign || "left",
+          translateX: Number(el.getAttribute("data-ob-tx") || "0"),
+          translateY: Number(el.getAttribute("data-ob-ty") || "0"),
+          src: el.tagName.toLowerCase() === "img" ? el.getAttribute("src") || "" : undefined
+        }
+      }, "*");
+    }, true);
+
+    window.addEventListener("message", function(ev) {
+      if (ev.data && ev.data.type === "OPENBOLT_UPDATE_THEME" && typeof ev.data.css === "string") {
+        var styleEl = document.getElementById("openbolt-theme-css");
+        if (styleEl) styleEl.textContent = ev.data.css;
+      } else if (ev.data && ev.data.type === "OPENBOLT_SET_VISUAL_MODE") {
+        window.__OB_VISUAL_MODE__ = Boolean(ev.data.enabled);
+        if (!window.__OB_VISUAL_MODE__) {
+          obSelectedId = null;
+          obDragState = null;
+          if (obHoverBox) obHoverBox.style.display = "none";
+        } else {
+          collectAndPostSections();
+        }
+      } else if (ev.data && ev.data.type === "OPENBOLT_GET_SECTIONS") {
+        collectAndPostSections();
+      } else if (ev.data && ev.data.type === "OPENBOLT_PATCH_ELEMENT" && ev.data.obId) {
+        var target = document.querySelector('[data-ob-id="' + ev.data.obId + '"]');
+        if (target && ev.data.patch) {
+          var p = ev.data.patch;
+          if (typeof p.text === "string" && target.children.length === 0) {
+            target.textContent = p.text;
+          }
+          if (p.fontSize) target.style.fontSize = p.fontSize;
+          if (p.fontWeight) target.style.fontWeight = p.fontWeight;
+          if (p.color) target.style.color = p.color;
+          if (p.backgroundColor) target.style.backgroundColor = p.backgroundColor;
+          if (p.borderRadius) target.style.borderRadius = p.borderRadius;
+          if (p.padding) target.style.padding = p.padding;
+          if (p.textAlign) target.style.textAlign = p.textAlign;
+          if (typeof p.translateX === "number" || typeof p.translateY === "number") {
+            var tx = typeof p.translateX === "number" ? p.translateX : Number(target.getAttribute("data-ob-tx") || "0");
+            var ty = typeof p.translateY === "number" ? p.translateY : Number(target.getAttribute("data-ob-ty") || "0");
+            target.setAttribute("data-ob-tx", String(tx));
+            target.setAttribute("data-ob-ty", String(ty));
+            target.style.position = "relative";
+            target.style.transform = (tx === 0 && ty === 0) ? "" : "translate(" + tx + "px, " + ty + "px)";
+          }
+          if (p.src && target.tagName.toLowerCase() === "img") target.setAttribute("src", p.src);
+          updateHoverBoxForEl(target, "");
+        }
+      } else if (ev.data && ev.data.type === "OPENBOLT_MOVE_ELEMENT" && ev.data.obId) {
+        var moveEl = document.querySelector('[data-ob-id="' + ev.data.obId + '"]');
+        if (moveEl && moveEl.parentElement) {
+          if (ev.data.direction === "up" && moveEl.previousElementSibling) {
+            moveEl.parentElement.insertBefore(moveEl, moveEl.previousElementSibling);
+          } else if (ev.data.direction === "down" && moveEl.nextElementSibling) {
+            moveEl.parentElement.insertBefore(moveEl.nextElementSibling, moveEl);
+          }
+          updateHoverBoxForEl(moveEl, "");
+        }
+      } else if (ev.data && ev.data.type === "OPENBOLT_SECTION_ACTION" && ev.data.obId) {
+        var sec = document.querySelector('[data-ob-sec="' + ev.data.obId + '"]');
+        if (sec && sec.parentElement) {
+          if (ev.data.action === "up" && sec.previousElementSibling) {
+            sec.parentElement.insertBefore(sec, sec.previousElementSibling);
+          } else if (ev.data.action === "down" && sec.nextElementSibling) {
+            sec.parentElement.insertBefore(sec.nextElementSibling, sec);
+          } else if (ev.data.action === "toggle") {
+            sec.style.display = sec.style.display === "none" ? "" : "none";
+          } else if (ev.data.action === "scroll") {
+            sec.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+          collectAndPostSections();
+        }
+      } else if (ev.data && ev.data.type === "OPENBOLT_RUN_BROWSER_TEST") {
+        (async function() {
+          var jsErrors = [];
+          var errListener = function(e) { jsErrors.push(String(e.message || e)); };
+          window.addEventListener("error", errListener);
+
+          // 1. Audit navigation & anchor links
+          var links = Array.prototype.slice.call(document.querySelectorAll("a"));
+          var brokenLinks = [];
+          links.forEach(function(a) {
+            var href = (a.getAttribute("href") || "").trim();
+            if (!href) {
+              brokenLinks.push("Empty href on <a> (" + ((a.textContent || "").trim().slice(0, 24) || "unnamed") + ")");
+            } else if (href.startsWith("#") && href.length > 1) {
+              var sec = document.getElementById(href.slice(1)) || document.getElementById(href.slice(1).toLowerCase());
+              if (!sec) brokenLinks.push("Missing anchor target " + href);
+            }
+          });
+
+          // 2. Safely click non-destructive buttons & tabs
+          var prevMode = window.__OB_VISUAL_MODE__;
+          window.__OB_VISUAL_MODE__ = false;
+          var allBtns = Array.prototype.slice.call(document.querySelectorAll("button, [role='tab']"));
+          var clicked = 0;
+          var domChanges = 0;
+          for (var i = 0; i < allBtns.length && clicked < 8; i++) {
+            var btn = allBtns[i];
+            var txt = (btn.textContent || "").trim().toLowerCase();
+            if (btn.disabled || /delete|remove|pay|checkout|reset|clear/.test(txt)) continue;
+            var beforeLen = document.body.innerHTML.length;
+            try {
+              btn.click();
+              clicked++;
+            } catch (clickErr) {
+              jsErrors.push(String(clickErr && clickErr.message ? clickErr.message : clickErr));
+            }
+            if (Math.abs(document.body.innerHTML.length - beforeLen) > 0) {
+              domChanges++;
+            }
+          }
+          window.__OB_VISUAL_MODE__ = prevMode;
+
+          // 3. Capture lightweight rendered screenshot via SVG foreignObject
+          var screenshotDataUrl = null;
+          try {
+            var w = Math.min(1280, document.documentElement.clientWidth || 1024);
+            var h = Math.min(720, window.innerHeight || 640);
+            var clone = document.documentElement.cloneNode(true);
+            var imgs = clone.querySelectorAll("img");
+            for (var k = 0; k < imgs.length; k++) {
+              imgs[k].removeAttribute("src");
+            }
+            var xml = new XMLSerializer().serializeToString(clone);
+            var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><foreignObject width="100%" height="100%">' + xml + '</foreignObject></svg>';
+            var blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+            var url = URL.createObjectURL(blob);
+            var imgEl = new Image();
+            await new Promise(function(resolve) {
+              imgEl.onload = function() {
+                try {
+                  var canvas = document.createElement("canvas");
+                  canvas.width = w;
+                  canvas.height = h;
+                  var ctx = canvas.getContext("2d");
+                  if (ctx) {
+                    ctx.fillStyle = "#ffffff";
+                    ctx.fillRect(0, 0, w, h);
+                    ctx.drawImage(imgEl, 0, 0);
+                    screenshotDataUrl = canvas.toDataURL("image/png");
+                  }
+                } catch (cErr) {}
+                URL.revokeObjectURL(url);
+                resolve(null);
+              };
+              imgEl.onerror = function() { URL.revokeObjectURL(url); resolve(null); };
+              imgEl.src = url;
+            });
+          } catch (sErr) {}
+
+          window.removeEventListener("error", errListener);
+          window.parent.postMessage({
+            type: "OPENBOLT_BROWSER_TEST_RESULT",
+            report: {
+              viewportWidth: document.documentElement.clientWidth || window.innerWidth,
+              linksTested: links.length,
+              brokenLinks: brokenLinks,
+              buttonsClicked: clicked,
+              interactiveChanges: domChanges,
+              jsErrors: jsErrors,
+              screenshotDataUrl: screenshotDataUrl,
+              testedAt: Date.now()
+            }
+          }, "*");
+        })();
+      }
+    });
+
+    window.__OPENBOLT_REPORT_ERROR = function(msg) {
+      var text = String(msg || "");
+      if (
+        !text ||
+        text === "Script error." ||
+        text === "Unknown script error" ||
+        text.indexOf("ResizeObserver loop") === 0
+      ) {
+        return;
+      }
+      try {
+        window.parent.postMessage({ type: "OPENBOLT_RUNTIME_ERROR", message: text }, "*");
+      } catch (e) {}
+      var rootEl = document.getElementById("root");
+      if (rootEl && !rootEl.innerHTML.trim()) {
+        rootEl.innerHTML = '<div style="min-height:100vh;background:#09090b;color:#fda4af;padding:24px;font-family:monospace;font-size:12px;"><strong>Runtime Error:</strong><pre style="white-space:pre-wrap;margin-top:8px;">' + text.replace(/</g, "&lt;") + '</pre></div>';
+      }
+    };
+    window.addEventListener("error", function(ev) {
+      var msg = ev && ev.message ? String(ev.message) : "";
+      if (
+        !msg ||
+        msg === "Script error." ||
+        msg.indexOf("ResizeObserver loop") === 0
+      ) {
+        return;
+      }
+      window.__OPENBOLT_REPORT_ERROR(msg + (ev && ev.lineno ? " (line " + ev.lineno + ":" + (ev.colno || 0) + ")" : ""));
+    });
+    window.addEventListener("unhandledrejection", function(ev) {
+      var reason = ev.reason && ev.reason.message ? ev.reason.message : String(ev.reason || "");
+      if (!reason || reason === "Script error." || reason.indexOf("AbortError") !== -1) {
+        return;
+      }
+      window.__OPENBOLT_REPORT_ERROR(reason);
+    });
+  </script>
+  <script type="module">
+    import * as ReactNS from "react";
+    import * as ReactDOMNS from "react-dom";
+    import * as ReactDOMClientNS from "react-dom/client";
+    import * as LucideNS from "https://esm.sh/lucide-react@0.453.0?external=react&bundle&target=es2020";
+
+    let ThreeModule = { __esModule: true, default: {} };
+    let AnimeModule = { __esModule: true, default: function() { return { play: function() {}, pause: function() {} }; } };
+
+    const ReactObj = ReactNS.default || ReactNS;
+    const ReactDOMObj = ReactDOMNS.default || ReactDOMNS;
+    const ReactDOMClientObj = ReactDOMClientNS.default || ReactDOMClientNS;
+
+    const ReactModule = Object.assign({ __esModule: true, default: ReactObj }, ReactObj);
+    const ReactDOMModule = Object.assign({ __esModule: true, default: ReactDOMObj }, ReactDOMObj);
+    const ReactDOMClientModule = Object.assign({ __esModule: true, default: ReactDOMClientObj }, ReactDOMClientObj);
+
+    const FallbackIcon = function(props) {
+      return ReactObj.createElement(
+        "svg",
+        Object.assign(
+          {
+            width: props && props.size ? props.size : 18,
+            height: props && props.size ? props.size : 18,
+            viewBox: "0 0 24 24",
+            fill: "none",
+            stroke: "currentColor",
+            strokeWidth: 2,
+            strokeLinecap: "round",
+            strokeLinejoin: "round",
+            className: props && props.className ? props.className : "",
+          },
+          props || {}
+        ),
+        ReactObj.createElement("circle", { cx: 12, cy: 12, r: 9 })
+      );
+    };
+
+    const lucideBase = Object.assign({ __esModule: true }, LucideNS);
+    const LucideModule = new Proxy(lucideBase, {
+      get(target, prop) {
+        if (prop in target) return target[prop];
+        if (typeof prop === "string" && /^[A-Z]/.test(prop)) return FallbackIcon;
+        return undefined;
+      },
+    });
+
+    const modules = ${safeModulesJson};
+    const cache = {};
+
+    let AriaModule = {
+      __esModule: true,
+      DialogTrigger: ({ children }) => ReactObj.createElement(ReactObj.Fragment, null, children),
+      ModalOverlay: ({ children, className }) => ReactObj.createElement("div", { className }, children),
+      Modal: ({ children, className }) => ReactObj.createElement("div", { className }, children),
+      Dialog: ({ children, className }) => ReactObj.createElement("div", { className }, typeof children === "function" ? children({ close: () => {} }) : children),
+      Heading: ({ children, className }) => ReactObj.createElement("h3", { className }, children),
+      Select: ({ children, className }) => ReactObj.createElement("div", { className }, children),
+      Label: ({ children, className }) => ReactObj.createElement("label", { className }, children),
+      Button: ({ children, className, onClick }) => ReactObj.createElement("button", { type: "button", className, onClick }, children),
+      SelectValue: () => ReactObj.createElement("span", null, "Select"),
+      Popover: ({ children, className }) => ReactObj.createElement("div", { className }, children),
+      ListBox: ({ children, className }) => ReactObj.createElement("div", { className }, children),
+      ListBoxItem: ({ children, className }) => ReactObj.createElement("div", { className }, children),
+      Tabs: ({ children, className }) => ReactObj.createElement("div", { className }, children),
+      TabList: ({ children, className }) => ReactObj.createElement("div", { className }, children),
+      Tab: ({ children, className }) => ReactObj.createElement("button", { type: "button", className }, children),
+      TabPanel: ({ children, className }) => ReactObj.createElement("div", { className }, children),
+    };
+    try {
+      const appSourcesText = Object.entries(modules)
+        .filter(([p]) => p !== "/components/ui.tsx")
+        .map(([, v]) => v)
+        .join("\\n");
+      if (/from\s+["']three["']|ThreeShowcaseCanvas|Choreographed3DStage|ShaderImagePlane|ThreeStarsCanvas|ThreeScrollStage|Globe3D|IridescentShaderBg|SilkShaderBg|Particle3DCanvas/.test(appSourcesText)) {
+        const ThreeNS = await Promise.race([
+          import("https://esm.sh/three@0.170.0?target=es2020"),
+          new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 4000)),
+        ]);
+        if (ThreeNS) ThreeModule = Object.assign({ __esModule: true, default: ThreeNS }, ThreeNS);
+      }
+      if (/from\s+["']animejs["']/.test(appSourcesText)) {
+        const AnimeNS = await Promise.race([
+          import("https://esm.sh/animejs@3.2.2?target=es2020"),
+          new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 3000)),
+        ]);
+        if (AnimeNS) AnimeModule = Object.assign({ __esModule: true, default: AnimeNS.default || AnimeNS }, AnimeNS);
+      }
+      if (/react-aria-components|AriaDialogModal|AriaSelect|AriaTabs/.test(appSourcesText)) {
+        const AriaNS = await Promise.race([
+          import("https://esm.sh/react-aria-components@1.5.0?external=react,react-dom&target=es2020"),
+          new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 3000)),
+        ]);
+        if (AriaNS) {
+          AriaModule = Object.assign({ __esModule: true, default: AriaNS }, AriaNS);
+        }
+      }
+    } catch {}
+
+    function resolvePath(fromPath, request) {
+      if (!request.startsWith(".")) {
+        return request.startsWith("/") ? request : "/" + request;
+      }
+      const fromParts = fromPath.split("/").slice(0, -1);
+      const reqParts = request.split("/");
+      for (const part of reqParts) {
+        if (!part || part === ".") continue;
+        if (part === "..") {
+          fromParts.pop();
+        } else {
+          fromParts.push(part);
+        }
+      }
+      const base = "/" + fromParts.filter(Boolean).join("/");
+      if (new RegExp("^/(?:components/)?ui-(?:core|3d|blocks|data)$").test(base) && "/components/ui.tsx" in modules) {
+        return "/components/ui.tsx";
+      }
+      const candidates = [
+        base,
+        base + ".tsx",
+        base + ".ts",
+        base + ".jsx",
+        base + ".js",
+        base + "/index.tsx",
+        base + "/index.ts",
+      ];
+      for (const candidate of candidates) {
+        if (candidate in modules) return candidate;
+      }
+      if (base === "/App") {
+        const fallbackApp = Object.keys(modules).find((k) =>
+          new RegExp("^/(?:app/page|pages/index|.*/App)\\.(?:tsx?|jsx?)$", "i").test(k)
+        );
+        if (fallbackApp) return fallbackApp;
+      }
+      return base;
+    }
+
+    function loadModule(id) {
+      if (cache[id]) return cache[id].exports;
+      if (!(id in modules)) {
+        throw new Error("Cannot find module '" + id + "'");
+      }
+      const mod = { exports: {} };
+      cache[id] = mod;
+
+      const localRequire = function(req) {
+        if (req === "react") return ReactModule;
+        if (req === "react-dom") return ReactDOMModule;
+        if (req === "react-dom/client") return ReactDOMClientModule;
+        if (req === "lucide-react") return LucideModule;
+        if (req === "three") return ThreeModule;
+        if (req === "animejs") return AnimeModule;
+        if (req === "react-aria-components") return AriaModule;
+        if (req === "clsx" || req === "classnames") {
+          const cx = function() {
+            return Array.prototype.slice.call(arguments).flat(Infinity).filter(Boolean).join(" ");
+          };
+          return { __esModule: true, default: cx, clsx: cx };
+        }
+        if (req === "tailwind-merge") {
+          const twMerge = function() {
+            return Array.prototype.slice.call(arguments).filter(Boolean).join(" ");
+          };
+          return { __esModule: true, twMerge: twMerge, default: twMerge };
+        }
+        if (req === "framer-motion") {
+          const motionProxy = new Proxy({}, {
+            get(_, tag) {
+              return ReactObj.forwardRef(function(props, ref) {
+                const clean = Object.assign({}, props, { ref: ref });
+                delete clean.initial; delete clean.animate; delete clean.exit;
+                delete clean.transition; delete clean.whileHover; delete clean.whileTap;
+                delete clean.whileInView; delete clean.viewport; delete clean.variants;
+                delete clean.layout; delete clean.layoutId;
+                return ReactObj.createElement(typeof tag === "string" ? tag : "div", clean);
+              });
+            }
+          });
+          return {
+            __esModule: true,
+            motion: motionProxy,
+            m: motionProxy,
+            AnimatePresence: function(p) { return p ? p.children : null; },
+            useScroll: function() { return { scrollY: { get: function() { return 0; } }, scrollYProgress: { get: function() { return 0; } } }; },
+            useTransform: function(v, _i, o) { return Array.isArray(o) ? o[0] : 0; },
+            useSpring: function(v) { return v; },
+            useInView: function() { return true; },
+          };
+        }
+        if (req === "@headlessui/react") {
+          const Passthrough = function(p) { return p && p.children ? p.children : null; };
+          const Box = function(p) { return ReactObj.createElement("div", { className: p && p.className }, p && p.children); };
+          return { __esModule: true, Dialog: Object.assign(Box, { Panel: Box, Title: Box, Description: Box }), Transition: Object.assign(Passthrough, { Child: Passthrough, Root: Passthrough }), Menu: Box, Tab: Box };
+        }
+        if (req === "@react-three/fiber" || req === "react-three-fiber" || req === "@react-three/drei") {
+          const Box = function(p) { return ReactObj.createElement("div", { className: p && p.className }, p && p.children); };
+          return { __esModule: true, Canvas: Box, OrbitControls: function() { return null; }, useFrame: function() {}, Float: Box };
+        }
+        if (req === "gsap" || req === "gsap/ScrollTrigger") {
+          const noop = function() { return { kill: function() {}, revert: function() {} }; };
+          const tl = function() { return { to: tl, from: tl, fromTo: tl, kill: function() {} }; };
+          const gsapStub = { to: noop, from: noop, fromTo: noop, set: noop, registerPlugin: function() {}, context: function(fn) { if (typeof fn === "function") fn(); return { revert: function() {} }; }, timeline: tl };
+          return { __esModule: true, default: gsapStub, gsap: gsapStub, ScrollTrigger: { create: noop, refresh: function() {}, getAll: function() { return []; } } };
+        }
+        if (req.endsWith(".css")) return {};
+        const resolved = resolvePath(id, req);
+        const loaded = loadModule(resolved);
+        if (resolved === "/mockData.ts" || resolved === "/mockData.js") {
+          return new Proxy(loaded, {
+            get(target, prop) {
+              if (prop in target) return target[prop];
+              if (typeof prop === "string" && prop !== "__esModule" && prop !== "default") {
+                return [];
+              }
+              return undefined;
+            },
+          });
+        }
+        return loaded;
+      };
+
+      let fn;
+      try {
+        fn = new Function("require", "module", "exports", "React", modules[id]);
+      } catch (syntaxErr) {
+        throw new Error(
+          "Syntax error in " + id + ": " + (syntaxErr && syntaxErr.message ? syntaxErr.message : String(syntaxErr))
+        );
+      }
+      fn(localRequire, mod, mod.exports, ReactObj);
+      return mod.exports;
+    }
+
+    try {
+      loadModule("/index.tsx");
+      setTimeout(function() {
+        try {
+          var docEl = document.documentElement;
+          var imgs = Array.prototype.slice.call(document.querySelectorAll("img"));
+          var broken = imgs.filter(function(img) { return img.complete && img.naturalWidth === 0; }).length;
+          var btns = Array.prototype.slice.call(document.querySelectorAll("button, a, input, select, textarea"));
+          var unlabeled = Array.prototype.slice.call(document.querySelectorAll("button")).filter(function(b) {
+            return !(b.textContent || "").trim() && !b.getAttribute("aria-label") && !b.getAttribute("title");
+          }).length;
+          var headings = document.querySelectorAll("h1, h2, h3").length;
+          window.parent.postMessage({
+            type: "OPENBOLT_DOM_AUDIT",
+            audit: {
+              viewportWidth: docEl.clientWidth || window.innerWidth,
+              scrollWidth: docEl.scrollWidth || docEl.clientWidth,
+              hasHorizontalOverflow: (docEl.scrollWidth || 0) > (docEl.clientWidth || window.innerWidth) + 2,
+              brokenImages: broken,
+              totalImages: imgs.length,
+              interactiveControls: btns.length,
+              unlabeledIconButtons: unlabeled,
+              headingCount: headings,
+              textLength: (document.body.innerText || "").trim().length
+            }
+          }, "*");
+        } catch (auditErr) {}
+      }, 650);
+    } catch (err) {
+      window.__OPENBOLT_REPORT_ERROR(err && err.message ? err.message : String(err));
+    }
+  </script>
+</body>
+</html>`;
+
+  return { html, compileError: null };
+}
+
+export default function LiveAppPreview({
+  files,
+  viewMode,
+  viewport,
+  themeConfig = DEFAULT_LIGHT_THEME,
+  creativeFx = DEFAULT_CREATIVE_FX,
+  isFullscreen = false,
+  uploadedMedia = [],
+  isAutoRetrying = false,
+  visualEditMode = false,
+  onErrorChange,
+  onDomAudit,
+  onBrowserTestReport,
+  onSelectVisualElement,
+  onSectionsChange,
+  onElementDragged,
+  onRegisterVisualBridge,
+}: Props) {
+  const iframeRef = React.useRef<HTMLIFrameElement | null>(null);
+  const [refreshNonce, setRefreshNonce] = useState(0);
+  const isCustomTheme = !themeConfig.isAuto;
+  const effectiveMode = themeConfig.mode === "dark" ? "dark" : "light";
+
+  const themeCss = useMemo(
+    () => `${themeToCssVariables(themeConfig)}
+@keyframes float3d {
+  0%, 100% { transform: translateZ(55px) translateY(0px); }
+  50% { transform: translateZ(55px) translateY(-10px); }
+}
+@keyframes spin3d {
+  from { transform: rotateX(68deg) rotateZ(0deg); }
+  to { transform: rotateX(68deg) rotateZ(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+${
+  isCustomTheme
+    ? `body { background-color: var(--bg) !important; color: var(--text) !important; }
+.bg-white, .bg-zinc-950, .bg-slate-950, .bg-black { background-color: var(--bg) !important; }
+.bg-gray-50, .bg-slate-50, .bg-zinc-900, .bg-slate-900, .bg-gray-900 { background-color: var(--surface) !important; }
+.bg-gray-100, .bg-slate-100, .bg-zinc-800, .bg-slate-800 { background-color: var(--elevated-surface) !important; }
+.bg-indigo-600, .bg-blue-600, .bg-violet-600, .bg-emerald-600 { background-color: var(--primary) !important; color: var(--primary-fg) !important; }
+.text-indigo-600, .text-blue-600, .text-indigo-400, .text-blue-400, .text-cyan-400 { color: var(--primary) !important; }
+.text-slate-900, .text-gray-900, .text-zinc-900, .text-zinc-100, .text-zinc-200 { color: var(--text) !important; }
+.text-slate-600, .text-slate-500, .text-gray-600, .text-gray-500, .text-zinc-400, .text-zinc-500 { color: var(--muted) !important; }
+.border-slate-200, .border-gray-200, .border-zinc-200, .border-zinc-800, .border-zinc-900, .border-slate-800 { border-color: var(--border) !important; }`
+    : ""
+}`,
+    [themeConfig, isCustomTheme]
+  );
+
+  const normalizedFiles = useMemo(() => {
+    const assetsFileContent = `// Centralized media registry (auto-managed for Preview & Production ZIP)\nexport const ASSETS: Record<string, string> = {\n${uploadedMedia
+      .map((m) => `  ${JSON.stringify(m.key)}: ${JSON.stringify(m.dataUrl)},`)
+      .join("\n")}\n};\n`;
+
+    const next: Record<string, string> = {
+      "/index.tsx": SAFE_INDEX_TSX,
+      "/theme.css": themeCss,
+      "/assets.ts": assetsFileContent,
+      ...UI_KIT_FILES,
+    };
+    for (const [path, content] of Object.entries(files)) {
+      const cleanPath = path.startsWith("/") ? path : `/${path}`;
+      next[cleanPath] = content
+        .replace(/<theme>[\s\S]*?<\/theme>/gi, "")
+        .replace(
+          /(from\s+["'](?:\.\.?\/)+components\/)ui-(?:core|3d|blocks|data)(["'])/g,
+          "$1ui$2"
+        );
+    }
+    return next;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [files, uploadedMedia]);
+
+  const { html: previewHtml, compileError } = useMemo(
+    () => buildPreviewDocument(normalizedFiles, themeCss),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [normalizedFiles]
+  );
+
+  const combinedCss = useMemo(
+    () =>
+      `theme { display: none !important; }\nhtml, body { overflow-x: hidden; max-width: 100%; }\n${themeCss}\n${creativeFxToCss(creativeFx)}`,
+    [themeCss, creativeFx]
+  );
+
+  useEffect(() => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    win.postMessage(
+      {
+        type: "OPENBOLT_UPDATE_THEME",
+        css: combinedCss,
+      },
+      "*"
+    );
+  }, [combinedCss]);
+
+  useEffect(() => {
+    if (!onErrorChange) return;
+    if (compileError) {
+      onErrorChange(compileError);
+    } else {
+      onErrorChange(null);
+    }
+  }, [compileError, onErrorChange]);
+
+  useEffect(() => {
+    onRegisterVisualBridge?.((msg: unknown) => {
+      iframeRef.current?.contentWindow?.postMessage(msg, "*");
+    });
+  }, [onRegisterVisualBridge]);
+
+  useEffect(() => {
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: "OPENBOLT_SET_VISUAL_MODE", enabled: visualEditMode },
+      "*"
+    );
+  }, [visualEditMode]);
+
+  useEffect(() => {
+    const handler = (ev: MessageEvent) => {
+      if (ev.data?.type === "OPENBOLT_RUNTIME_ERROR" && ev.data?.message) {
+        onErrorChange?.(String(ev.data.message));
+      } else if (ev.data?.type === "OPENBOLT_PREVIEW_READY" && !compileError) {
+        onErrorChange?.(null);
+        iframeRef.current?.contentWindow?.postMessage(
+          { type: "OPENBOLT_SET_VISUAL_MODE", enabled: visualEditMode },
+          "*"
+        );
+      } else if (ev.data?.type === "OPENBOLT_DOM_AUDIT" && ev.data?.audit) {
+        onDomAudit?.(ev.data.audit as LiveDomAudit);
+      } else if (ev.data?.type === "OPENBOLT_BROWSER_TEST_RESULT" && ev.data?.report) {
+        onBrowserTestReport?.(ev.data.report as BrowserTestReport);
+      } else if (ev.data?.type === "OPENBOLT_ELEMENT_SELECTED" && ev.data?.element) {
+        const raw = ev.data.element as VisualElementInfo;
+        onSelectVisualElement?.({
+          ...raw,
+          color: normalizeComputedColor(raw.color) || raw.color,
+          backgroundColor: normalizeComputedColor(raw.backgroundColor),
+        });
+      } else if (ev.data?.type === "OPENBOLT_SECTIONS_LIST" && Array.isArray(ev.data?.sections)) {
+        onSectionsChange?.(ev.data.sections as PageSectionInfo[]);
+      } else if (ev.data?.type === "OPENBOLT_ELEMENT_DRAGGED" && ev.data?.obId) {
+        onElementDragged?.(
+          String(ev.data.obId),
+          Number(ev.data.translateX || 0),
+          Number(ev.data.translateY || 0)
+        );
+      }
+    };
+    window.addEventListener("message", handler);
+    return () => window.removeEventListener("message", handler);
+  }, [onErrorChange, onDomAudit, onBrowserTestReport, onSelectVisualElement, onSectionsChange, onElementDragged, compileError, visualEditMode]);
+
+  const viewportWidth =
+    viewport === "mobile"
+      ? "390px"
+      : viewport === "tablet"
+        ? "768px"
+        : "100%";
+
+  const frameHeight = "100%";
+
+  if (viewMode === "code") {
+    return (
+      <SandpackProvider
+        template="react-ts"
+        theme={effectiveMode}
+        files={normalizedFiles}
+        customSetup={{
+          dependencies: {
+            "lucide-react": "0.453.0",
+            "three": "0.170.0",
+            "animejs": "3.2.2",
+            "react-aria-components": "1.5.0",
+          },
+        }}
+      >
+        <div className="w-full h-full flex justify-center bg-slate-100 rounded-xl border border-slate-200 overflow-hidden">
+          <div
+            style={{ width: viewportWidth, transition: "width 200ms ease" }}
+            className="max-w-full"
+          >
+            <SandpackLayout
+              style={{
+                height: frameHeight,
+                minHeight: "560px",
+                border: "none",
+                borderRadius: 0,
+              }}
+            >
+              <SandpackFileExplorer style={{ height: "100%" }} />
+              <SandpackCodeEditor
+                showTabs
+                showLineNumbers
+                style={{ height: "100%" }}
+              />
+            </SandpackLayout>
+          </div>
+        </div>
+      </SandpackProvider>
+    );
+  }
+
+  return (
+    <div className="w-full h-full flex justify-center bg-slate-100 rounded-xl border border-slate-200 overflow-hidden relative">
+      <div
+        style={{
+          width: viewportWidth,
+          height: frameHeight,
+          minHeight: isFullscreen ? "560px" : "420px",
+          transition: "width 200ms ease",
+        }}
+        className="max-w-full relative bg-white"
+      >
+        <div className="absolute bottom-3 right-3 z-20 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              const blob = new Blob([previewHtml], { type: "text/html" });
+              const url = URL.createObjectURL(blob);
+              window.open(url, "_blank", "noopener,noreferrer");
+            }}
+            title="Open in new browser tab"
+            className="p-2 rounded-full bg-white/90 hover:bg-white text-slate-700 border border-slate-200 shadow-md backdrop-blur transition cursor-pointer"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setRefreshNonce((n) => n + 1)}
+            title="Reload preview"
+            className="p-2 rounded-full bg-white/90 hover:bg-white text-slate-700 border border-slate-200 shadow-md backdrop-blur transition cursor-pointer"
+          >
+            <RotateCw className="w-3.5 h-3.5" />
+          </button>
+        </div>
+        <iframe
+          ref={iframeRef}
+          key={refreshNonce}
+          title="Orriv Live Preview"
+          srcDoc={previewHtml}
+          sandbox="allow-scripts allow-modals allow-forms"
+          className="w-full h-full border-0 bg-white"
+        />
+        {isAutoRetrying && (
+          <div className="absolute inset-0 z-30 bg-white/95 backdrop-blur-sm flex flex-col items-center justify-center gap-3 text-slate-800">
+            <div className="w-8 h-8 rounded-full border-2 border-blue-600 border-t-transparent animate-spin" />
+            <div className="text-sm font-semibold">Polishing &amp; verifying your app...</div>
+            <div className="text-xs text-slate-500">Automatically resolving component details in the background</div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

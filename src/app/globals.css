@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+body {
+  background-color: #f8fafc;
+  color: #09090b;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+@keyframes auroraDrift1 {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(60px, -40px, 0) scale(1.12);
+  }
+  66% {
+    transform: translate3d(-40px, 50px, 0) scale(0.95);
+  }
+}
+
+@keyframes auroraDrift2 {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(-70px, 35px, 0) scale(1.08);
+  }
+  66% {
+    transform: translate3d(50px, -55px, 0) scale(1.15);
+  }
+}
+
+@keyframes auroraDrift3 {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(45px, 45px, 0) scale(1.1);
+  }
+}
+
+.animate-aurora-1 {
+  animation: auroraDrift1 16s ease-in-out infinite;
+}
+.animate-aurora-2 {
+  animation: auroraDrift2 20s ease-in-out infinite;
+}
+.animate-aurora-3 {
+  animation: auroraDrift3 14s ease-in-out infinite;
+}
