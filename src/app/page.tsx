@@ -355,9 +355,8 @@ export default function StudioPage() {
   const [renameValue, setRenameValue] = useState("");
   const [rememberKeysEncrypted, setRememberKeysEncrypted] = useState(true);
   const [pendingBuildAfterKey, setPendingBuildAfterKey] = useState<string | null>(null);
-  const [typedPlaceholder, setTypedPlaceholder] = useState(
-    "Describe what you want to build today..."
-  );
+  const dashboardTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const DEFAULT_PLACEHOLDER = "Describe what you want to build today...";
 
   useEffect(() => {
     if (activeScreen !== "dashboard" || prompt.length > 0) return;
@@ -372,12 +371,13 @@ export default function StudioPage() {
     let deleting = false;
     let pauseTicks = 0;
     const timer = window.setInterval(() => {
+      if (document.hidden || !dashboardTextareaRef.current) return;
       const current = phrases[phraseIdx];
       if (!deleting) {
         if (charIdx < current.length) {
           charIdx += 1;
-          setTypedPlaceholder(current.slice(0, charIdx));
-        } else if (pauseTicks < 18) {
+          dashboardTextareaRef.current.placeholder = current.slice(0, charIdx);
+        } else if (pauseTicks < 14) {
           pauseTicks += 1;
         } else {
           deleting = true;
@@ -386,13 +386,13 @@ export default function StudioPage() {
       } else {
         if (charIdx > 38) {
           charIdx -= 2;
-          setTypedPlaceholder(current.slice(0, Math.max(0, charIdx)));
+          dashboardTextareaRef.current.placeholder = current.slice(0, Math.max(0, charIdx));
         } else {
           deleting = false;
           phraseIdx = (phraseIdx + 1) % phrases.length;
         }
       }
-    }, 45);
+    }, 70);
     return () => window.clearInterval(timer);
   }, [activeScreen, prompt.length]);
   const [sandboxError, setSandboxError] = useState<string | null>(null);
@@ -440,12 +440,18 @@ export default function StudioPage() {
     let raf = 0;
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
       canvas.width = window.innerWidth * dpr;
       canvas.height = window.innerHeight * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     resize();
+
+    const startLoop = () => {
+      if (!raf && !document.hidden) {
+        raf = requestAnimationFrame(tick);
+      }
+    };
 
     const spawnAt = (x: number, y: number) => {
       const dist = Math.hypot(x - lastX, y - lastY);
@@ -462,18 +468,21 @@ export default function StudioPage() {
         rgb,
         alpha: 0.72,
       });
-      if (drops.length > 16) drops.shift();
+      if (drops.length > 14) drops.shift();
+      startLoop();
     };
 
     const onMove = (e: PointerEvent) => spawnAt(e.clientX, e.clientY);
 
     const tick = () => {
+      raf = 0;
+      if (document.hidden) return;
       ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
       for (let i = drops.length - 1; i >= 0; i--) {
         const d = drops[i];
         d.r += (d.maxR - d.r) * 0.085;
         d.alpha *= 0.962;
-        if (d.alpha < 0.01) {
+        if (d.alpha < 0.015) {
           drops.splice(i, 1);
           continue;
         }
@@ -486,9 +495,10 @@ export default function StudioPage() {
         ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
         ctx.fill();
       }
-      raf = requestAnimationFrame(tick);
+      if (drops.length > 0) {
+        raf = requestAnimationFrame(tick);
+      }
     };
-    raf = requestAnimationFrame(tick);
 
     window.addEventListener("resize", resize);
     window.addEventListener("pointermove", onMove, { passive: true });
@@ -2286,7 +2296,7 @@ export default function StudioPage() {
             <div className="relative inline-block">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -inset-x-14 -inset-y-6 rounded-full bg-gradient-to-r from-blue-500/20 via-indigo-500/25 to-cyan-400/20 blur-3xl animate-pulse"
+                className="pointer-events-none absolute -inset-x-14 -inset-y-6 rounded-full bg-gradient-to-r from-blue-500/20 via-indigo-500/25 to-cyan-400/20 blur-2xl"
               />
               <h1 className="relative flex flex-col items-center">
                 <span className="text-xl sm:text-2xl font-semibold tracking-[-0.01em] text-slate-600 mb-1.5">
@@ -2319,9 +2329,10 @@ export default function StudioPage() {
                   e.preventDefault();
                   startDashboardBuild(prompt);
                 }}
-                className="relative z-10 bg-white/92 backdrop-blur-3xl rounded-[22px] p-5 sm:p-6 ring-1 ring-inset ring-white/80 space-y-4"
+                className="relative z-10 bg-white/94 backdrop-blur-md rounded-[22px] p-5 sm:p-6 ring-1 ring-inset ring-white/80 space-y-4"
               >
                 <textarea
+                  ref={dashboardTextareaRef}
                   rows={3}
                   value={prompt}
                   onChange={(e) => {
@@ -2337,7 +2348,7 @@ export default function StudioPage() {
                       startDashboardBuild(prompt);
                     }
                   }}
-                  placeholder={typedPlaceholder}
+                  placeholder={DEFAULT_PLACEHOLDER}
                   className="w-full bg-transparent text-[15px] leading-relaxed font-medium text-slate-950 placeholder:text-slate-400 resize-none focus:outline-none"
                 />
                 {showPlaybook === "dashboard" && (
