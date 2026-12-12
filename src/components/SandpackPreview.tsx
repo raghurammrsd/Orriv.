@@ -703,15 +703,15 @@ function buildPreviewDocument(
         .join("\\n");
       if (/from\s+["']three["']|ThreeShowcaseCanvas|Choreographed3DStage|ShaderImagePlane|ThreeStarsCanvas|ThreeScrollStage|Globe3D|IridescentShaderBg|SilkShaderBg|Particle3DCanvas/.test(appSourcesText)) {
         const ThreeNS = await Promise.race([
-          import("https://esm.sh/three@0.170.0?target=es2020"),
-          new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 4000)),
+          import("https://esm.sh/three@0.170.0?bundle&target=es2020"),
+          new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 12000)),
         ]);
         if (ThreeNS) ThreeModule = Object.assign({ __esModule: true, default: ThreeNS }, ThreeNS);
       }
       if (/from\s+["']animejs["']/.test(appSourcesText)) {
         const AnimeNS = await Promise.race([
-          import("https://esm.sh/animejs@3.2.2?target=es2020"),
-          new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 3000)),
+          import("https://esm.sh/animejs@3.2.2?bundle&target=es2020"),
+          new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 8000)),
         ]);
         if (AnimeNS) AnimeModule = Object.assign({ __esModule: true, default: AnimeNS.default || AnimeNS }, AnimeNS);
       }

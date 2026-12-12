@@ -12,15 +12,49 @@ const IMAGE_CACHE = new Map<string, { urls: string[]; ts: number }>();
 const IMAGE_CACHE_TTL_MS = 30 * 60 * 1000;
 
 function optimizeImageUrlForWeb(url: string): string {
-  // Downsize multi-megabyte Flickr originals (_b/_h/_k/_o) to crisp 800px (_c.jpg)
-  if (/live\.staticflickr\.com\//i.test(url)) {
-    return url.replace(/_(?:b|h|k|o)\.(jpg|jpeg|png)$/i, "_c.$1");
-  }
   if (/images\.unsplash\.com\//i.test(url) && !/[?&]w=\d+/i.test(url)) {
     const sep = url.includes("?") ? "&" : "?";
     return `${url}${sep}w=1080&q=75&auto=format&fit=crop`;
   }
   return url;
+}
+
+async function searchWikimediaFallback(query: string, limit: number): Promise<string[]> {
+  try {
+    const endpoint = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(
+      query
+    )}&gsrlimit=${Math.max(limit * 3, 8)}&prop=imageinfo&iiprop=url|mime&iiurlwidth=960&format=json`;
+    const r = await fetch(endpoint, {
+      headers: { "User-Agent": "OrrivStudio/1.0 (https://orriv.msriraghuram.workers.dev)" },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!r.ok) return [];
+    const j = (await r.json()) as {
+      query?: {
+        pages?: Record<
+          string,
+          {
+            title?: string;
+            imageinfo?: { thumburl?: string; url?: string; mime?: string }[];
+          }
+        >;
+      };
+    };
+    const pages = Object.values(j.query?.pages || {});
+    return pages
+      .filter((p) => {
+        const mime = p.imageinfo?.[0]?.mime || "";
+        const title = p.title || "";
+        if (!/^image\/(jpeg|jpg|png|webp)$/i.test(mime)) return false;
+        if (/\b(diagram|chart|map|logo|icon|flag|coat_of_arms)\b/i.test(title)) return false;
+        return true;
+      })
+      .map((p) => p.imageinfo?.[0]?.thumburl || p.imageinfo?.[0]?.url || "")
+      .filter((u) => /^https?:\/\//i.test(u))
+      .slice(0, limit);
+  } catch {
+    return [];
+  }
 }
 
 export async function resolveTopicImages(
@@ -144,10 +178,10 @@ export async function resolveTopicImages(
     }
   }
 
-  const attempts = candidateQueries.slice(0, 3).map((q, idx) =>
+  const attempts = candidateQueries.slice(0, 2).map((q, idx) =>
     idx === 0
-      ? `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=${Math.max(limit, 12)}&category=photograph&aspect_ratio=wide`
-      : `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=${Math.max(limit, 12)}&category=photograph`
+      ? `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=${Math.max(limit, 10)}&category=photograph&aspect_ratio=wide`
+      : `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=${Math.max(limit, 10)}&category=photograph`
   );
 
   const wantsPerson =
@@ -166,8 +200,8 @@ export async function resolveTopicImages(
   for (const endpoint of attempts) {
     try {
       const r = await fetch(endpoint, {
-        headers: { Accept: "application/json" },
-        signal: AbortSignal.timeout(2800),
+        headers: { Accept: "application/json", "User-Agent": "OrrivStudio/1.0" },
+        signal: AbortSignal.timeout(3500),
       });
       if (!r.ok) continue;
       const j = (await r.json()) as {
@@ -214,6 +248,9 @@ export async function resolveTopicImages(
     }
   }
 
+  const wikiUrls = await searchWikimediaFallback(candidateQueries[0] || query, limit);
+  if (wikiUrls.length > 0) return cacheAndReturn(wikiUrls);
+
   return [];
 }
 
@@ -238,19 +275,21 @@ export async function resolveImageSearchCallsInFiles(
   if (queries.size === 0) return files;
 
   const resolvedMap = new Map<string, string>();
-  const queryList = [...queries].slice(0, 24);
-  for (let i = 0; i < queryList.length; i += 10) {
+  const queryList = [...queries].slice(0, 10);
+  const extraPool: string[] = [];
+  for (let i = 0; i < queryList.length; i += 2) {
     await Promise.all(
-      queryList.slice(i, i + 10).map(async (q) => {
-        const urls = await resolveTopicImages(q, 1, keys);
+      queryList.slice(i, i + 2).map(async (q) => {
+        const urls = await resolveTopicImages(q, 3, keys);
         if (urls[0]) resolvedMap.set(q, urls[0]);
+        for (const u of urls.slice(1)) extraPool.push(u);
       })
     );
   }
 
-  let fallbackPool = Array.from(resolvedMap.values());
+  let fallbackPool = Array.from(new Set([...resolvedMap.values(), ...extraPool]));
   if (fallbackPool.length === 0 && fallbackPrompt.trim()) {
-    fallbackPool = await resolveTopicImages(fallbackPrompt, 4, keys);
+    fallbackPool = await resolveTopicImages(fallbackPrompt, 6, keys);
   }
   let poolIdx = 0;
 
