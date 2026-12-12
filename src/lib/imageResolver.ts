@@ -8,6 +8,21 @@ import type { GeneratedFiles } from "./types";
  *   photographs instead of diagrams, SVG screenshots, or mismatched stock.
  */
 
+const IMAGE_CACHE = new Map<string, { urls: string[]; ts: number }>();
+const IMAGE_CACHE_TTL_MS = 30 * 60 * 1000;
+
+function optimizeImageUrlForWeb(url: string): string {
+  // Downsize multi-megabyte Flickr originals (_b/_h/_k/_o) to crisp 800px (_c.jpg)
+  if (/live\.staticflickr\.com\//i.test(url)) {
+    return url.replace(/_(?:b|h|k|o)\.(jpg|jpeg|png)$/i, "_c.$1");
+  }
+  if (/images\.unsplash\.com\//i.test(url) && !/[?&]w=\d+/i.test(url)) {
+    const sep = url.includes("?") ? "&" : "?";
+    return `${url}${sep}w=1080&q=75&auto=format&fit=crop`;
+  }
+  return url;
+}
+
 export async function resolveTopicImages(
   prompt: string,
   limit = 4,
@@ -28,6 +43,20 @@ export async function resolveTopicImages(
 
   if (!query || query.length < 2) return [];
 
+  const cacheKey = `${query.toLowerCase()}::${limit}::${keys?.unsplashKey ? "u" : ""}${keys?.pexelsKey ? "p" : ""}`;
+  const cached = IMAGE_CACHE.get(cacheKey);
+  if (cached && Date.now() - cached.ts < IMAGE_CACHE_TTL_MS) {
+    return cached.urls;
+  }
+  const cacheAndReturn = (urls: string[]) => {
+    const optimized = urls.map(optimizeImageUrlForWeb);
+    if (optimized.length > 0) {
+      if (IMAGE_CACHE.size > 500) IMAGE_CACHE.clear();
+      IMAGE_CACHE.set(cacheKey, { urls: optimized, ts: Date.now() });
+    }
+    return optimized;
+  };
+
   const unsplashKey = (keys?.unsplashKey || process.env.UNSPLASH_ACCESS_KEY || "").trim();
   if (unsplashKey) {
     try {
@@ -43,7 +72,7 @@ export async function resolveTopicImages(
         const urls = (j.results || [])
           .map((item) => item.urls?.regular)
           .filter((u): u is string => Boolean(u));
-        if (urls.length > 0) return urls;
+        if (urls.length > 0) return cacheAndReturn(urls);
       }
     } catch {
       // fall through
@@ -65,7 +94,7 @@ export async function resolveTopicImages(
         const urls = (j.photos || [])
           .map((p) => p.src?.large)
           .filter((u): u is string => Boolean(u));
-        if (urls.length > 0) return urls;
+        if (urls.length > 0) return cacheAndReturn(urls);
       }
     } catch {
       // fall through
@@ -115,10 +144,10 @@ export async function resolveTopicImages(
     }
   }
 
-  const attempts = candidateQueries.map((q, idx) =>
+  const attempts = candidateQueries.slice(0, 3).map((q, idx) =>
     idx === 0
-      ? `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=${Math.max(limit, 15)}&category=photograph&aspect_ratio=wide`
-      : `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=${Math.max(limit, 15)}&category=photograph`
+      ? `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=${Math.max(limit, 12)}&category=photograph&aspect_ratio=wide`
+      : `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=${Math.max(limit, 12)}&category=photograph`
   );
 
   const wantsPerson =
@@ -138,7 +167,7 @@ export async function resolveTopicImages(
     try {
       const r = await fetch(endpoint, {
         headers: { Accept: "application/json" },
-        signal: AbortSignal.timeout(4500),
+        signal: AbortSignal.timeout(2800),
       });
       if (!r.ok) continue;
       const j = (await r.json()) as {
@@ -179,7 +208,7 @@ export async function resolveTopicImages(
         .sort((a, b) => b.hits - a.hits || b.width - a.width)
         .map((x) => x.url)
         .slice(0, limit);
-      if (scored.length > 0) return scored;
+      if (scored.length > 0) return cacheAndReturn(scored);
     } catch {
       // try next relaxed query
     }
@@ -210,9 +239,9 @@ export async function resolveImageSearchCallsInFiles(
 
   const resolvedMap = new Map<string, string>();
   const queryList = [...queries].slice(0, 24);
-  for (let i = 0; i < queryList.length; i += 5) {
+  for (let i = 0; i < queryList.length; i += 10) {
     await Promise.all(
-      queryList.slice(i, i + 5).map(async (q) => {
+      queryList.slice(i, i + 10).map(async (q) => {
         const urls = await resolveTopicImages(q, 1, keys);
         if (urls[0]) resolvedMap.set(q, urls[0]);
       })

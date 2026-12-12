@@ -202,7 +202,7 @@ function buildPreviewDocument(
   }
 
   const safeModulesJson = JSON.stringify(compiledModules).replace(/<\//g, "<\\/");
-  const combinedCss = `theme { display: none !important; }\nhtml, body { overflow-x: hidden; max-width: 100%; }\n${themeCss}\n${extraCss.join("\n")}`.replace(/<\//g, "<\\/");
+  const combinedCss = `theme { display: none !important; }\nhtml, body { overflow-x: hidden; max-width: 100%; }\nimg { content-visibility: auto; }\n${themeCss}\n${extraCss.join("\n")}`.replace(/<\//g, "<\\/");
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -212,6 +212,8 @@ function buildPreviewDocument(
   <link rel="preconnect" href="https://esm.sh" crossorigin />
   <link rel="preconnect" href="https://cdn.tailwindcss.com" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://live.staticflickr.com" />
+  <link rel="preconnect" href="https://images.unsplash.com" />
   <script type="importmap">
     {
       "imports": {
