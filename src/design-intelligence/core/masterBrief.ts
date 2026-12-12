@@ -26,7 +26,7 @@ export function buildMasterDesignAndMotionBrief(params: {
 - Category & Style: ${pm.product.product} | ${pm.style.name} (${ms.motionIntensity})
 - MANDATORY Hero Architecture (DO NOT use left-text + right-rounded-card + 3 KPI stats!): ${ms.compositionAnchor}
 - Typography: ${pm.typography.heading} + ${pm.typography.body} (${ms.typographyArchetype})
-${hasLockedTheme ? "" : `- Color Direction: ${pm.reasoning.colorMood || pm.product.colorFocus} (primary ${pm.color.primary}, bg ${pm.color.bg}, fg ${pm.color.fg}, accent ${pm.color.accent})`}
+${hasLockedTheme ? "- Color System: Strictly use the Active Semantic Color System (Color Studio)." : `- Color Direction (AI-Invented): ${pm.reasoning.colorMood || pm.product.colorFocus} — invent your own original hex palette in <theme> with WCAG AA >= 4.5:1 contrast (no prebuilt palette hexes).`}
 - Motion & Components: Choose a bespoke motion signature for "${pm.product.product}" from (${cinematic.recommendedPrimitives.join(", ")}, Reveal, Lens, CompareSlider, BentoGrid, MagicCard, BorderBeam, GlareHover, Marquee, animejs) — vary motion across categories, NEVER repeat the exact same motion stack on every site. ${ms.choreographyRule}
 - ${cinematic.directive}
 - BANNED: Pill badge above H1, 3-KPI stat row (e.g. 150+ / 12 Yrs / 100%), ${pm.reasoning.antiPatterns || ms.avoidDefaults}\n`;
@@ -40,7 +40,7 @@ ${hasLockedTheme ? "" : `- Color Direction: ${pm.reasoning.colorMood || pm.produ
 ${
   hasLockedTheme
     ? "5. Color System: Strictly use the Active Semantic Color System (Color Studio)."
-    : `5. Color Direction: ${pm.reasoning.colorMood || pm.product.colorFocus} | Seed tokens: bg ${pm.color.bg}, surface ${pm.color.card}, fg ${pm.color.fg}, primary ${pm.color.primary}, accent ${pm.color.accent}, border ${pm.color.border} — ${ms.surfaceRule}`
+    : `5. Color Intelligence (AI-Invented): ${pm.reasoning.colorMood || pm.product.colorFocus} — invent your own original, brand-authentic hex palette in <theme> (no prebuilt hexes), ensuring >= 4.5:1 text/button contrast — ${ms.surfaceRule}`
 }
 6. Motion & Repo Components (MUST import & render at least 3 category-matched motion primitives from [${cinematic.recommendedPrimitives.join(", ")}] + Reveal, Lens, CompareSlider, BentoGrid, MagicCard, BorderBeam, GlareHover, Marquee, animejs — vary the motion signature per industry, NEVER repeat the same stack on every site): ${ms.choreographyRule} (Trigger: ${pm.motion.trigger}, ${pm.motion.duration}, ${pm.motion.easing}; avoid: ${pm.motion.dontRule})
 7. ${cinematic.directive}

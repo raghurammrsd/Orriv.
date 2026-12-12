@@ -62,10 +62,10 @@ export function enrichShortPromptWithIntelligence(
   }
 
   if (compactMode) {
-    return `\n${domainBlueprint}\n- Style & Palette: ${pm.style.name} (${pm.color.bg} / ${pm.color.primary} / ${pm.color.accent}), Heading "${pm.typography.heading}" + Body "${pm.typography.body}".\n`;
+    return `\n${domainBlueprint}\n- Style & Color Mood: ${pm.style.name} (${pm.reasoning.colorMood || pm.product.colorFocus} — invent your own original <theme> hex palette), Heading "${pm.typography.heading}" + Body "${pm.typography.body}".\n`;
   }
 
   return `\n${domainBlueprint}
-- Visual Direction: ${pm.style.name} — ${pm.reasoning.colorMood || pm.product.colorFocus} (bg ${pm.color.bg}, surface ${pm.color.card}, primary ${pm.color.primary}, accent ${pm.color.accent}).
+- Visual Direction: ${pm.style.name} — ${pm.reasoning.colorMood || pm.product.colorFocus} (invent your own original <theme> hex palette with >= 4.5:1 contrast).
 - Typography: Heading "${pm.typography.heading}" + Body "${pm.typography.body}" (${ms.typographyArchetype}).\n`;
 }
