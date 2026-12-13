@@ -345,6 +345,7 @@ export async function POST(req: NextRequest) {
       referenceImageDataUrl?: string;
       videoKeyframes?: string[];
       architecturalPlan?: string;
+      designMd?: string | null;
       conversationHistory?: { role: "user" | "assistant"; content: string }[];
       stream?: boolean;
       testConnection?: boolean;
@@ -483,6 +484,7 @@ export async function POST(req: NextRequest) {
               dynamicImageUrls,
               clonedSiteContext,
               architecturalPlan,
+              designMd: body.designMd || null,
               conversationHistory: body.conversationHistory,
               onChunk: (chunk) => emit({ type: "chunk", chunk }),
               prompt: (body.prompt || "").trim(),
@@ -628,6 +630,7 @@ export async function POST(req: NextRequest) {
             mediaAssets: body.mediaAssets || [],
             themeConfig: body.themeConfig || null,
             sitePlan: body.sitePlan || null,
+            designMd: body.designMd || null,
             conversationHistory: body.conversationHistory,
             prompt: body.prompt.trim(),
           })
@@ -649,6 +652,7 @@ export async function POST(req: NextRequest) {
       dynamicImageUrls,
       clonedSiteContext,
       architecturalPlan,
+      designMd: body.designMd || null,
       conversationHistory: body.conversationHistory,
       prompt: body.prompt.trim(),
       currentFiles: body.currentFiles || null,

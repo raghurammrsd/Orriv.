@@ -21,6 +21,7 @@ export async function POST(req: NextRequest) {
       mediaAssets?: { key: string; kind: "image" | "video" }[];
       themeConfig?: ThemeConfig | null;
       sitePlan?: SitePlanBrief | null;
+      designMd?: string | null;
       prompt?: string;
     };
 
@@ -41,6 +42,7 @@ export async function POST(req: NextRequest) {
       mediaAssets: body.mediaAssets || [],
       themeConfig: body.themeConfig || null,
       sitePlan: body.sitePlan || null,
+      designMd: body.designMd || null,
       prompt,
     });
 

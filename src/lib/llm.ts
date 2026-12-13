@@ -226,6 +226,7 @@ export async function runArchitecturalPlanPass(params: {
   themeConfig?: ThemeConfig | null;
   sitePlan?: SitePlanBrief | null;
   conversationHistory?: { role: "user" | "assistant"; content: string }[];
+  designMd?: string | null;
   prompt: string;
 }): Promise<string> {
   const trimmed = params.prompt.trim();
@@ -255,6 +256,7 @@ export async function runArchitecturalPlanPass(params: {
     themeConfig: params.themeConfig || null,
     sitePlan: params.sitePlan || null,
     conversationHistory: params.conversationHistory,
+    designMd: params.designMd || null,
   });
 
   try {
@@ -378,6 +380,7 @@ export async function runByokLlm(params: {
   architecturalPlan?: string | null;
   conversationHistory?: { role: "user" | "assistant"; content: string }[];
   onChunk?: (chunk: string) => void;
+  designMd?: string | null;
   prompt: string;
   currentFiles: GeneratedFiles | null;
 }): Promise<LlmResponse & { usedProvider?: LlmProvider; usedModel?: string }> {
@@ -434,7 +437,8 @@ export async function runByokLlm(params: {
     keyframes.length > 0,
     params.clonedSiteContext,
     params.architecturalPlan,
-    params.conversationHistory
+    params.conversationHistory,
+    params.designMd
   );
 
   if (!key) {

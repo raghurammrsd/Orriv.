@@ -77,7 +77,8 @@ export function buildSystemPrompt(
   hasVideoKeyframes?: boolean,
   clonedSiteContext?: ClonedSiteContext | null,
   architecturalPlan?: string | null,
-  conversationHistory?: { role: "user" | "assistant"; content: string }[]
+  conversationHistory?: { role: "user" | "assistant"; content: string }[],
+  designMd?: string | null
 ): string {
   const isEdit = currentFiles && Object.keys(currentFiles).length > 0;
   const wantsFullRedesign =
@@ -117,6 +118,10 @@ export function buildSystemPrompt(
       : !isEdit
       ? `\nAUTO AI PALETTE MODE: Invent your own original, domain-authentic hex palette (NEVER default to #2563eb blue or preset palettes). You MUST emit <theme>{"mode":"light"|"dark","name":"<Brand Palette>","tokens":{"bg":"#...","surface":"#...","elevatedSurface":"#...","primary":"#...","primaryFg":"#...","primaryHover":"#...","secondary":"#...","secondaryFg":"#...","accent":"#...","accentFg":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> matching Section 1 of your Architectural Blueprint and consume var(--bg), var(--surface), var(--primary), var(--primary-fg), var(--accent), var(--text), var(--muted), var(--border).\n`
       : "";
+  const activeDesignMd = (designMd || currentFiles?.["/DESIGN.md"] || "").trim();
+  const designMdContext = activeDesignMd
+    ? `\nAUTHORITATIVE DESIGN.md SPECIFICATION (VoltAgent/awesome-design-md standard — follow its atmosphere, color roles, typography, spacing, and component styling strictly):\n${activeDesignMd.slice(0, 3800)}\n`
+    : `\nDESIGN.md SYSTEM RULE: On initial builds, also emit <file path="/DESIGN.md"> documenting this site's visual atmosphere, color roles, typography & tracking, and component/elevation rules so future edits stay visually consistent.\n`;
   const blueprintBlock = isEdit
     ? compiledDesign.editConsistencyBlock
     : compactMode
@@ -170,9 +175,7 @@ ALWAYS consume these CSS variables (e.g. bg-[var(--bg)], bg-[var(--surface)], te
 - Key Headings: ${clonedSiteContext.headings.join(" | ") || "N/A"}
 - Hero Copy: ${clonedSiteContext.heroCopy || "N/A"}${clonedSiteContext.ogImage ? `\n- Reference Preview Image: ${clonedSiteContext.ogImage}` : ""}
 Replicate/remix this site's structure, palette, typography, and editorial tone into clean React + Tailwind + "./components/ui" components (emulate its <theme> palette tokens closely).\n`
-    : !isEdit
-      ? `\nAUTO AI PALETTE MODE: Invent your own original, domain-authentic hex palette (NEVER default to #2563eb blue or preset palettes). You MUST emit <theme>{"mode":"light"|"dark","name":"<Brand Palette>","tokens":{"bg":"#...","surface":"#...","elevatedSurface":"#...","primary":"#...","primaryFg":"#...","primaryHover":"#...","secondary":"#...","secondaryFg":"#...","accent":"#...","accentFg":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> matching Section 1 of your Architectural Blueprint and consume var(--bg), var(--surface), var(--primary), var(--primary-fg), var(--accent), var(--text), var(--muted), var(--border).\n`
-      : "";
+    : "";
   const screenshotGroundingHint =
     referenceImageIntent === "exact-replication"
       ? `\nSCREENSHOT EXACT REPLICATION GROUNDING (CRITICAL):
@@ -187,9 +190,7 @@ Replicate/remix this site's structure, palette, typography, and editorial tone i
         ? `\nSCREENSHOT SELECTIVE GROUNDING:
 - The user attached an image alongside a specific edit or asset request.
 - Ground your change strictly in the user's prompt: if they asked to apply the image's style to ONE section or use it as a photo/asset (ASSETS["key"]), apply ONLY that change while preserving the rest of the existing design.\n`
-        : !isEdit
-      ? `\nAUTO AI PALETTE MODE: Invent your own original, domain-authentic hex palette (NEVER default to #2563eb blue or preset palettes). You MUST emit <theme>{"mode":"light"|"dark","name":"<Brand Palette>","tokens":{"bg":"#...","surface":"#...","elevatedSurface":"#...","primary":"#...","primaryFg":"#...","primaryHover":"#...","secondary":"#...","secondaryFg":"#...","accent":"#...","accentFg":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> matching Section 1 of your Architectural Blueprint and consume var(--bg), var(--surface), var(--primary), var(--primary-fg), var(--accent), var(--text), var(--muted), var(--border).\n`
-      : "";
+        : "";
 
   const rules = compactMode
     ? `Compact Pro Art-Direction Rules:
@@ -232,9 +233,7 @@ ${isEdit ? '10. TURBO EDITS & TOKEN-SAVER: For small edits to an existing file, 
       (smartCtx.omittedPaths.length > 0
         ? `\n(Other unchanged project files omitted for speed: ${smartCtx.omittedPaths.join(", ")})`
         : "")
-    : !isEdit
-      ? `\nAUTO AI PALETTE MODE: Invent your own original, domain-authentic hex palette (NEVER default to #2563eb blue or preset palettes). You MUST emit <theme>{"mode":"light"|"dark","name":"<Brand Palette>","tokens":{"bg":"#...","surface":"#...","elevatedSurface":"#...","primary":"#...","primaryFg":"#...","primaryHover":"#...","secondary":"#...","secondaryFg":"#...","accent":"#...","accentFg":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> matching Section 1 of your Architectural Blueprint and consume var(--bg), var(--surface), var(--primary), var(--primary-fg), var(--accent), var(--text), var(--muted), var(--border).\n`
-      : "";
+    : "";
 
   return `You are an elite UI Architect powering an open-source Lovable/Bolt builder.
 ${isEdit ? "Update the existing React + Tailwind app." : "Create a complete, visually stunning React + Tailwind app."}
@@ -308,7 +307,7 @@ ${
 ${sitePlan?.brandName?.trim() ? `- Brand Name: ${sitePlan.brandName.trim()}` : ""}${sitePlan?.tagline?.trim() ? `\n- Tagline Focus: ${sitePlan.tagline.trim()}` : ""}\n`
 }
 ${compactMode ? "" : COMPONENT_COMPOSITION_DIRECTIVE}
-${enrichedShortBlock}${blueprintBlock}
+${enrichedShortBlock}${blueprintBlock}${designMdContext}
 ${
   referenceImageIntent === "exact-replication"
     ? ""
@@ -382,6 +381,7 @@ export function buildArchitecturalPlannerPrompt(opts: {
   themeConfig?: ThemeConfig | null;
   sitePlan?: SitePlanBrief | null;
   conversationHistory?: { role: "user" | "assistant"; content: string }[];
+  designMd?: string | null;
 }): string {
   const {
     userPrompt,
@@ -393,6 +393,7 @@ export function buildArchitecturalPlannerPrompt(opts: {
     themeConfig = null,
     sitePlan = null,
     conversationHistory = [],
+    designMd = null,
   } = opts;
 
   const designSpec = orchestrateDesignSpec({
@@ -417,6 +418,7 @@ Your job is to deeply plan the ENTIRE website BEFORE a single line of React code
 
 ${compiledDesign.promptBlock}
 ${masterBrief ? `\n${masterBrief}` : ""}
+${designMd?.trim() ? `\nAUTHORITATIVE DESIGN.md SPECIFICATION (follow its exact atmosphere, color roles, typography & component rules):\n${designMd.trim().slice(0, 3200)}` : ""}
 
 AVAILABLE ORRIV REACT & MOTION LIBRARY ("./components/ui" + animejs + three + react-aria-components):
 ${compactMode ? COMPACT_COMPONENT_CATALOG : COMPONENT_CATALOG}
