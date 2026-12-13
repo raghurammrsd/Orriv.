@@ -402,7 +402,7 @@ export async function runByokLlm(params: {
   const hasRefImage = Boolean(params.referenceImageDataUrl?.startsWith("data:image/"));
   const wantsExactReplication =
     hasRefImage &&
-    /\b(same|exact|replicate|clone|copy|match|like this|in image|from image|ss|screenshot)\b/i.test(
+    /\b(same|exact|similar|replicate|clone|copy|match|like this|look like|this design|this ui|follow this|in image|from image|pasted|attached|reference|ss|screenshot)\b/i.test(
       params.prompt
     ) &&
     !/\b(change only|swap photo|replace image|use this photo|as hero image)\b/i.test(

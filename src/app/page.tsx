@@ -792,6 +792,24 @@ export default function StudioPage() {
     e.target.value = "";
   };
 
+  const handlePasteMedia = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    const files: File[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.kind === "file" && item.type.startsWith("image/")) {
+        const f = item.getAsFile();
+        if (f) files.push(f);
+      }
+    }
+    if (files.length > 0) {
+      const dt = new DataTransfer();
+      files.forEach((f) => dt.items.add(f));
+      processMediaFiles(dt.files);
+    }
+  };
+
   const sendPrompt = async (
     textOverride?: string,
     themeOverride?: ThemeConfig,
@@ -2583,6 +2601,7 @@ export default function StudioPage() {
                       startDashboardBuild(prompt);
                     }
                   }}
+                  onPaste={handlePasteMedia}
                   placeholder={DEFAULT_PLACEHOLDER}
                   className="w-full bg-transparent text-[15px] leading-relaxed font-medium text-slate-950 placeholder:text-slate-400 resize-none focus:outline-none"
                 />
@@ -3617,6 +3636,7 @@ export default function StudioPage() {
                       sendPrompt();
                     }
                   }}
+                  onPaste={handlePasteMedia}
                   placeholder={
                     currentFiles
                       ? "Ask Orriv to edit layout, or type / for 3D & scroll effects..."

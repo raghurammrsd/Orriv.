@@ -29,6 +29,7 @@ import {
   resolveImageSearchCallsInFiles,
   resolveTopicImages,
 } from "./imageResolver";
+import { extractImageDesignDNA } from "./imageProcessor";
 
 const yieldToMain = () => new Promise<void>((r) => setTimeout(r, 0));
 
@@ -371,7 +372,7 @@ export async function runClientDirectPipeline(
   const hasRefImage = Boolean(params.referenceImageDataUrl?.startsWith("data:image/"));
   const wantsExactReplication =
     hasRefImage &&
-    /\b(same|exact|replicate|clone|copy|match|like this|in image|from image|ss|screenshot)\b/i.test(
+    /\b(same|exact|similar|replicate|clone|copy|match|like this|look like|this design|this ui|follow this|in image|from image|pasted|attached|reference|ss|screenshot)\b/i.test(
       trimmedPrompt
     ) &&
     !/\b(change only|swap photo|replace image|use this photo|as hero image)\b/i.test(
@@ -382,6 +383,13 @@ export async function runClientDirectPipeline(
       ? "exact-replication"
       : "selective-edit"
     : null;
+
+  let imageDnaSummary = "";
+  if (hasRefImage && params.referenceImageDataUrl) {
+    params.onStatus("Analyzing reference screenshot colors & layout...");
+    const dna = await extractImageDesignDNA(params.referenceImageDataUrl);
+    if (dna?.summary) imageDnaSummary = dna.summary;
+  }
 
   const initialMood = deriveImageMoodProfile({
     aesthetic: params.aesthetic || "auto",
@@ -465,7 +473,7 @@ export async function runClientDirectPipeline(
 
   const fullPrompt = buildSystemPrompt(
     params.currentFiles,
-    trimmedPrompt,
+    imageDnaSummary ? `${trimmedPrompt}\n\n${imageDnaSummary}` : trimmedPrompt,
     useCompact,
     params.aesthetic || "auto",
     params.buttonStyle || "auto",

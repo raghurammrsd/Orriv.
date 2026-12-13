@@ -81,6 +81,7 @@ export function buildSystemPrompt(
 ): string {
   const isEdit = currentFiles && Object.keys(currentFiles).length > 0;
   const wantsFullRedesign =
+    referenceImageIntent === "exact-replication" ||
     /\b(redesign\s+(?:everything|the\s+whole|entire|all|from\s+scratch)|start\s+over|completely\s+new\s+design|rebuild\s+everything)\b/i.test(
       userPrompt
     );
