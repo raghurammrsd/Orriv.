@@ -582,22 +582,41 @@ export function parseLlmResponse(
           files: normalizeFiles({ "/App.tsx": codeBlockMatch[1].trim() }),
         };
       }
-      if (
-        cleanedRaw &&
-        !/^\{[\s\S]*\}$/.test(cleanedRaw) &&
-        !/<(?:file|search-replace)|<<<<<<<\s*SEARCH/i.test(cleanedRaw)
-      ) {
+      const unclosedFileMatch = cleanedRaw.match(
+        /<file\s+path=["']([^"']+)["'][^>]*>([\s\S]{80,})$/i
+      );
+      if (unclosedFileMatch?.[1] && unclosedFileMatch?.[2]) {
         return {
-          summary: cleanedRaw.replace(/<\/?(summary|reply|thought|plan)>/gi, "").trim(),
-          files: {},
-          isChatOnly: true,
+          summary: sumMatch?.[1]?.trim() || "Recovered generated file.",
+          files: normalizeFiles({
+            [unclosedFileMatch[1]]: unclosedFileMatch[2].trim(),
+          }),
         };
+      }
+      if (cleanedRaw && !/^\{[\s\S]*\}$/.test(cleanedRaw)) {
+        const cleanMsg =
+          sumMatch?.[1]?.trim() ||
+          cleanedRaw.replace(/<\/?(summary|reply|thought|plan|file|search-replace)[^>]*>/gi, "").trim();
+        if (cleanMsg) {
+          return {
+            summary: cleanMsg,
+            files: {},
+            isChatOnly: true,
+          };
+        }
       }
       throw new Error("AI response did not include any <file> blocks or files object.");
     }
   }
 
   if (!parsed.files || typeof parsed.files !== "object") {
+    if (typeof parsed.summary === "string" && parsed.summary.trim()) {
+      return {
+        summary: parsed.summary.trim(),
+        files: {},
+        isChatOnly: true,
+      };
+    }
     throw new Error("AI response did not include any <file> blocks or files object.");
   }
   return {
