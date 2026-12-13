@@ -215,6 +215,49 @@ function healGeneratedFiles(files: GeneratedFiles): GeneratedFiles {
   return healed;
 }
 
+function synthesizeThemePatchFromPlan(
+  plan: string
+): { mode: "light" | "dark"; name: string; tokens: Record<string, string> } | undefined {
+  if (!plan) return undefined;
+  const pickHex = (key: string): string | undefined => {
+    const re = new RegExp(`(?:\`?${key}\`?|\\*\\*${key}\\*\\*)[^#\\n]{0,24}(#[0-9a-fA-F]{6})\\b`, "i");
+    return plan.match(re)?.[1];
+  };
+  const bg = pickHex("bg") || pickHex("background");
+  const primary = pickHex("primary");
+  if (!bg && !primary) return undefined;
+  const surface = pickHex("surface") || bg;
+  const text = pickHex("text");
+  const muted = pickHex("muted");
+  const border = pickHex("border");
+  const accent = pickHex("accent") || primary;
+  const primaryFg = pickHex("primaryFg") || pickHex("primary-fg");
+  const isDarkBg = (hex?: string) => {
+    if (!hex || !/^#[0-9a-fA-F]{6}$/.test(hex)) return false;
+    const r = parseInt(hex.slice(1, 3), 16);
+    const g = parseInt(hex.slice(3, 5), 16);
+    const b = parseInt(hex.slice(5, 7), 16);
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.45;
+  };
+  const mode: "light" | "dark" = isDarkBg(bg) ? "dark" : "light";
+  const tokens: Record<string, string> = {};
+  if (bg) tokens.bg = bg;
+  if (surface) tokens.surface = surface;
+  if (surface) tokens.elevatedSurface = surface;
+  if (primary) {
+    tokens.primary = primary;
+    tokens.primaryHover = primary;
+  }
+  if (primaryFg) tokens.primaryFg = primaryFg;
+  if (accent) tokens.accent = accent;
+  if (text) tokens.text = text;
+  if (muted) tokens.muted = muted;
+  if (border) tokens.border = border;
+  const brandName =
+    plan.match(/\*\*Brand Name:\*\*\s*([^\n(]+)/i)?.[1]?.trim() || "AI Brand Palette";
+  return { mode, name: brandName, tokens };
+}
+
 function findFirstCompileError(
   files: GeneratedFiles
 ): { path: string; message: string; snippet: string } | null {
@@ -455,6 +498,10 @@ export async function POST(req: NextRequest) {
     }
 
     result.files = healGeneratedFiles(result.files);
+    if (!result.themePatch && body.themeConfig?.isAuto !== false && architecturalPlan) {
+      const synthesized = synthesizeThemePatchFromPlan(architecturalPlan);
+      if (synthesized) result.themePatch = synthesized;
+    }
             for (let fixPass = 0; fixPass < 2; fixPass++) {
               const fullProject = { ...(body.currentFiles || {}), ...result.files };
               const compileErr = findFirstCompileError(fullProject);
@@ -485,6 +532,10 @@ export async function POST(req: NextRequest) {
               apiKey,
               onStatus: (msg) => emit({ type: "status", message: msg }),
             });
+            if (!gate1Result.themePatch && body.themeConfig?.isAuto !== false && architecturalPlan) {
+              const synthesized = synthesizeThemePatchFromPlan(architecturalPlan);
+              if (synthesized) gate1Result.themePatch = synthesized;
+            }
             // Orriv Code Gate: Code Quality & TypeScript Compile Verification
             emit({ type: "status", message: "Orriv Code Gate: Verifying TypeScript & syntax..." });
             gate1Result.files = healGeneratedFiles(gate1Result.files);
@@ -608,6 +659,10 @@ export async function POST(req: NextRequest) {
     }
 
     result.files = healGeneratedFiles(result.files);
+    if (!result.themePatch && body.themeConfig?.isAuto !== false && architecturalPlan) {
+      const synthesized = synthesizeThemePatchFromPlan(architecturalPlan);
+      if (synthesized) result.themePatch = synthesized;
+    }
 
     for (let fixPass = 0; fixPass < 2; fixPass++) {
       const fullProject = { ...(body.currentFiles || {}), ...result.files };

@@ -114,6 +114,8 @@ export function buildSystemPrompt(
   const enrichedShortBlock =
     !isEdit && referenceImageIntent !== "exact-replication"
       ? enrichShortPromptWithIntelligence(userPrompt, compactMode)
+      : !isEdit
+      ? `\nAUTO AI PALETTE MODE: Invent your own original, domain-authentic hex palette (NEVER default to #2563eb blue or preset palettes). You MUST emit <theme>{"mode":"light"|"dark","name":"<Brand Palette>","tokens":{"bg":"#...","surface":"#...","elevatedSurface":"#...","primary":"#...","primaryFg":"#...","primaryHover":"#...","secondary":"#...","secondaryFg":"#...","accent":"#...","accentFg":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> matching Section 1 of your Architectural Blueprint and consume var(--bg), var(--surface), var(--primary), var(--primary-fg), var(--accent), var(--text), var(--muted), var(--border).\n`
       : "";
   const blueprintBlock = isEdit
     ? compiledDesign.editConsistencyBlock
@@ -129,7 +131,9 @@ export function buildSystemPrompt(
 ${JSON.stringify(themeConfig.tokens)}
 CSS variables (--primary, --primary-fg, --primary-hover, --secondary, --secondary-fg, --accent, --accent-fg, --bg, --surface, --elevated-surface, --text, --muted, --border, --input-bg, --focus-ring, --success, --warning, --danger, --info, --gradient-from, --gradient-to) are ALREADY injected in "/theme.css".
 ALWAYS consume these CSS variables (e.g. bg-[var(--bg)], bg-[var(--surface)], text-[var(--text)], text-[var(--muted)], border-[var(--border)], bg-[var(--primary)], text-[var(--primary-fg)]). Do NOT hardcode unrelated colors.\n`
-    : "";
+    : !isEdit
+      ? `\nAUTO AI PALETTE MODE: Invent your own original, domain-authentic hex palette (NEVER default to #2563eb blue or preset palettes). You MUST emit <theme>{"mode":"light"|"dark","name":"<Brand Palette>","tokens":{"bg":"#...","surface":"#...","elevatedSurface":"#...","primary":"#...","primaryFg":"#...","primaryHover":"#...","secondary":"#...","secondaryFg":"#...","accent":"#...","accentFg":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> matching Section 1 of your Architectural Blueprint and consume var(--bg), var(--surface), var(--primary), var(--primary-fg), var(--accent), var(--text), var(--muted), var(--border).\n`
+      : "";
   const hasVideoAsset = mediaAssets.some((m) => m.kind === "video");
   const mediaHint =
     mediaAssets.length > 0
@@ -140,16 +144,22 @@ ALWAYS consume these CSS variables (e.g. bg-[var(--bg)], bg-[var(--surface)], te
             ? `\nVIDEO SCROLL AUTO-DETECTION: The user uploaded a video! Use <FullBleedVideoHero videoUrl={ASSETS["<video-key>"]} title="..." subtitle="..." ctaLabel="..." chapters={[{ at: 0, title: "...", subtitle: "..." }, { at: 0.25, title: "...", subtitle: "..." }, { at: 0.5, title: "...", subtitle: "..." }, { at: 0.75, title: "...", subtitle: "..." }]} /> as the full-screen 100vh background hero (with transparent sticky navbar over it and 4-segment bottom scroll-scrubbed progress bar), or <ScrollScrubVideo videoUrl={ASSETS["<video-key>"]} mode="auto" chapters={[...]} /> for mid-page video stories.`
             : ""
         }\nDo NOT overwrite "/assets.ts".\n`
+      : !isEdit
+      ? `\nAUTO AI PALETTE MODE: Invent your own original, domain-authentic hex palette (NEVER default to #2563eb blue or preset palettes). You MUST emit <theme>{"mode":"light"|"dark","name":"<Brand Palette>","tokens":{"bg":"#...","surface":"#...","elevatedSurface":"#...","primary":"#...","primaryFg":"#...","primaryHover":"#...","secondary":"#...","secondaryFg":"#...","accent":"#...","accentFg":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> matching Section 1 of your Architectural Blueprint and consume var(--bg), var(--surface), var(--primary), var(--primary-fg), var(--accent), var(--text), var(--muted), var(--border).\n`
       : "";
   const dynamicImgHint =
     dynamicImageUrls && dynamicImageUrls.length > 0
       ? `\nDYNAMIC TOPIC-MATCHED PHOTOS (Prefer these verified URLs for this specific subject before falling back to MEDIA_BANK):\n${dynamicImageUrls
           .map((u, i) => `- Topic Photo ${i + 1}: "${u}"`)
           .join("\n")}\n`
+      : !isEdit
+      ? `\nAUTO AI PALETTE MODE: Invent your own original, domain-authentic hex palette (NEVER default to #2563eb blue or preset palettes). You MUST emit <theme>{"mode":"light"|"dark","name":"<Brand Palette>","tokens":{"bg":"#...","surface":"#...","elevatedSurface":"#...","primary":"#...","primaryFg":"#...","primaryHover":"#...","secondary":"#...","secondaryFg":"#...","accent":"#...","accentFg":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> matching Section 1 of your Architectural Blueprint and consume var(--bg), var(--surface), var(--primary), var(--primary-fg), var(--accent), var(--text), var(--muted), var(--border).\n`
       : "";
   const videoKeyframeHint = hasVideoKeyframes
     ? `\nVIDEO KEYFRAME INSPECTION: Keyframes sampled from the user's uploaded video are attached in chronological order (10%, 35%, 65%, 90%). Inspect the actual scenes shown and write accurate, scene-matched chapter titles and subtitles inside <FullBleedVideoHero> / <ScrollScrubVideo>.\n`
-    : "";
+    : !isEdit
+      ? `\nAUTO AI PALETTE MODE: Invent your own original, domain-authentic hex palette (NEVER default to #2563eb blue or preset palettes). You MUST emit <theme>{"mode":"light"|"dark","name":"<Brand Palette>","tokens":{"bg":"#...","surface":"#...","elevatedSurface":"#...","primary":"#...","primaryFg":"#...","primaryHover":"#...","secondary":"#...","secondaryFg":"#...","accent":"#...","accentFg":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> matching Section 1 of your Architectural Blueprint and consume var(--bg), var(--surface), var(--primary), var(--primary-fg), var(--accent), var(--text), var(--muted), var(--border).\n`
+      : "";
   const clonedUrlHint = clonedSiteContext
     ? `\nCLONED LIVE WEBSITE BLUEPRINT (${clonedSiteContext.url}):
 - Title: ${clonedSiteContext.title}
@@ -160,7 +170,9 @@ ALWAYS consume these CSS variables (e.g. bg-[var(--bg)], bg-[var(--surface)], te
 - Key Headings: ${clonedSiteContext.headings.join(" | ") || "N/A"}
 - Hero Copy: ${clonedSiteContext.heroCopy || "N/A"}${clonedSiteContext.ogImage ? `\n- Reference Preview Image: ${clonedSiteContext.ogImage}` : ""}
 Replicate/remix this site's structure, palette, typography, and editorial tone into clean React + Tailwind + "./components/ui" components (emulate its <theme> palette tokens closely).\n`
-    : "";
+    : !isEdit
+      ? `\nAUTO AI PALETTE MODE: Invent your own original, domain-authentic hex palette (NEVER default to #2563eb blue or preset palettes). You MUST emit <theme>{"mode":"light"|"dark","name":"<Brand Palette>","tokens":{"bg":"#...","surface":"#...","elevatedSurface":"#...","primary":"#...","primaryFg":"#...","primaryHover":"#...","secondary":"#...","secondaryFg":"#...","accent":"#...","accentFg":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> matching Section 1 of your Architectural Blueprint and consume var(--bg), var(--surface), var(--primary), var(--primary-fg), var(--accent), var(--text), var(--muted), var(--border).\n`
+      : "";
   const screenshotGroundingHint =
     referenceImageIntent === "exact-replication"
       ? `\nSCREENSHOT EXACT REPLICATION GROUNDING (CRITICAL):
@@ -175,7 +187,9 @@ Replicate/remix this site's structure, palette, typography, and editorial tone i
         ? `\nSCREENSHOT SELECTIVE GROUNDING:
 - The user attached an image alongside a specific edit or asset request.
 - Ground your change strictly in the user's prompt: if they asked to apply the image's style to ONE section or use it as a photo/asset (ASSETS["key"]), apply ONLY that change while preserving the rest of the existing design.\n`
-        : "";
+        : !isEdit
+      ? `\nAUTO AI PALETTE MODE: Invent your own original, domain-authentic hex palette (NEVER default to #2563eb blue or preset palettes). You MUST emit <theme>{"mode":"light"|"dark","name":"<Brand Palette>","tokens":{"bg":"#...","surface":"#...","elevatedSurface":"#...","primary":"#...","primaryFg":"#...","primaryHover":"#...","secondary":"#...","secondaryFg":"#...","accent":"#...","accentFg":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> matching Section 1 of your Architectural Blueprint and consume var(--bg), var(--surface), var(--primary), var(--primary-fg), var(--accent), var(--text), var(--muted), var(--border).\n`
+      : "";
 
   const rules = compactMode
     ? `Compact Pro Art-Direction Rules:
@@ -218,7 +232,9 @@ ${isEdit ? '10. TURBO EDITS & TOKEN-SAVER: For small edits to an existing file, 
       (smartCtx.omittedPaths.length > 0
         ? `\n(Other unchanged project files omitted for speed: ${smartCtx.omittedPaths.join(", ")})`
         : "")
-    : "";
+    : !isEdit
+      ? `\nAUTO AI PALETTE MODE: Invent your own original, domain-authentic hex palette (NEVER default to #2563eb blue or preset palettes). You MUST emit <theme>{"mode":"light"|"dark","name":"<Brand Palette>","tokens":{"bg":"#...","surface":"#...","elevatedSurface":"#...","primary":"#...","primaryFg":"#...","primaryHover":"#...","secondary":"#...","secondaryFg":"#...","accent":"#...","accentFg":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> matching Section 1 of your Architectural Blueprint and consume var(--bg), var(--surface), var(--primary), var(--primary-fg), var(--accent), var(--text), var(--muted), var(--border).\n`
+      : "";
 
   return `You are an elite UI Architect powering an open-source Lovable/Bolt builder.
 ${isEdit ? "Update the existing React + Tailwind app." : "Create a complete, visually stunning React + Tailwind app."}
