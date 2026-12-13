@@ -132,7 +132,8 @@ async function applyQualityParityPass(params: {
   const hasManyNavLinks =
     (navLinkMatches?.[1]?.match(/label\s*:/g)?.length || 0) >= 3 || customNavItems >= 3;
   const hasConditionalPages =
-    /(?:activePage|currentPage|activeView|route|page)\s*===|switch\s*\(\s*(?:activePage|currentPage|activeView|route|page)\s*\)/i.test(
+    (combinedSource.match(/(?:activePage|currentPage|activeView|route|page)\s*===/g)?.length || 0) >= 2 ||
+    /switch\s*\(\s*(?:activePage|currentPage|activeView|route|page)\s*\)/i.test(
       combinedSource
     );
   const missingMultiPageRouting = hasManyNavLinks && !hasConditionalPages;
@@ -259,6 +260,7 @@ export async function POST(req: NextRequest) {
       referenceImageDataUrl?: string;
       videoKeyframes?: string[];
       architecturalPlan?: string;
+      conversationHistory?: { role: "user" | "assistant"; content: string }[];
       stream?: boolean;
       testConnection?: boolean;
     };
@@ -395,6 +397,7 @@ export async function POST(req: NextRequest) {
               dynamicImageUrls,
               clonedSiteContext,
               architecturalPlan,
+              conversationHistory: body.conversationHistory,
               onChunk: (chunk) => emit({ type: "chunk", chunk }),
               prompt: (body.prompt || "").trim(),
               currentFiles: body.currentFiles || null,
@@ -551,6 +554,7 @@ export async function POST(req: NextRequest) {
       dynamicImageUrls,
       clonedSiteContext,
       architecturalPlan,
+      conversationHistory: body.conversationHistory,
       prompt: body.prompt.trim(),
       currentFiles: body.currentFiles || null,
     });

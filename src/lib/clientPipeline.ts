@@ -325,6 +325,7 @@ export interface ClientPipelineParams {
   videoKeyframes?: string[];
   prompt: string;
   currentFiles: GeneratedFiles | null;
+  conversationHistory?: { role: "user" | "assistant"; content: string }[];
   unsplashKey?: string;
   pexelsKey?: string;
   onStatus: (msg: string) => void;
@@ -462,7 +463,8 @@ export async function runClientDirectPipeline(
     dynamicImageUrls,
     keyframes.length > 0,
     null,
-    architecturalPlan || null
+    architecturalPlan || null,
+    params.conversationHistory
   );
 
   const isAutoFix = /^Fix ONLY this/i.test(trimmedPrompt);
@@ -580,9 +582,8 @@ export async function runClientDirectPipeline(
     const hasManyNav =
       (navMatch?.[1]?.match(/label\s*:/g)?.length || 0) >= 3 || customNavItems >= 3;
     const hasConditionalPages =
-      /(?:activePage|currentPage|activeView|route|page)\s*===|switch\s*\(\s*(?:activePage|currentPage|activeView|route|page)\s*\)/i.test(
-        combined
-      );
+      (combined.match(/(?:activePage|currentPage|activeView|route|page)\s*===/g)?.length || 0) >= 2 ||
+      /switch\s*\(\s*(?:activePage|currentPage|activeView|route|page)\s*\)/i.test(combined);
     const missingRoutes = hasManyNav && !hasConditionalPages;
 
     if (!appCode || appLines < 60 || usesGenericHero || missingMotion || missingRoutes) {

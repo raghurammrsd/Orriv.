@@ -974,6 +974,10 @@ export default function StudioPage() {
               videoKeyframes,
               prompt: text,
               currentFiles: effectiveCurrentFiles,
+              conversationHistory: messages.slice(-6).map((m) => ({
+                role: m.role,
+                content: m.content.slice(0, 320),
+              })),
               unsplashKey: (keys as Record<string, string | undefined>).unsplash || undefined,
               pexelsKey: (keys as Record<string, string | undefined>).pexels || undefined,
               onStatus: (msg) => setStreamStatusText(msg),
@@ -1076,6 +1080,10 @@ export default function StudioPage() {
             sitePlan: sitePlanOverride || null,
             prompt: text,
             currentFiles: effectiveCurrentFiles,
+            conversationHistory: messages.slice(-6).map((m) => ({
+              role: m.role,
+              content: m.content.slice(0, 320),
+            })),
             unsplashKey: (keys as Record<string, string | undefined>).unsplash || undefined,
             pexelsKey: (keys as Record<string, string | undefined>).pexels || undefined,
           }),

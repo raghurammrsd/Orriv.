@@ -374,6 +374,7 @@ export async function runByokLlm(params: {
   dynamicImageUrls?: string[];
   clonedSiteContext?: ClonedSiteContext | null;
   architecturalPlan?: string | null;
+  conversationHistory?: { role: "user" | "assistant"; content: string }[];
   onChunk?: (chunk: string) => void;
   prompt: string;
   currentFiles: GeneratedFiles | null;
@@ -430,7 +431,8 @@ export async function runByokLlm(params: {
     params.dynamicImageUrls,
     keyframes.length > 0,
     params.clonedSiteContext,
-    params.architecturalPlan
+    params.architecturalPlan,
+    params.conversationHistory
   );
 
   if (!key) {

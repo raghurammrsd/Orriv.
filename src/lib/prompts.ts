@@ -76,7 +76,8 @@ export function buildSystemPrompt(
   dynamicImageUrls?: string[],
   hasVideoKeyframes?: boolean,
   clonedSiteContext?: ClonedSiteContext | null,
-  architecturalPlan?: string | null
+  architecturalPlan?: string | null,
+  conversationHistory?: { role: "user" | "assistant"; content: string }[]
 ): string {
   const isEdit = currentFiles && Object.keys(currentFiles).length > 0;
   const aestheticCfg =
@@ -174,7 +175,10 @@ Replicate/remix this site's structure, palette, typography, and editorial tone i
 3. ALWAYS emit <theme>{"mode":"light"|"dark","name":"...","tokens":{"bg":"#...","surface":"#...","primary":"#...","primaryFg":"#...","accent":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> on initial builds matching the brand (NEVER leave buttons default #2563eb blue on warm/editorial sites!) and consume bg-[var(--bg)] text-[var(--text)] border-[var(--border)] bg-[var(--primary)] text-[var(--primary-fg)].
 4. Always pass a visible brand name to GlassNavbar logo (e.g. logo="Crumb & Ember").
 5. ONLY import "react", "lucide-react", "three", "animejs", "react-aria-components", "./components/ui", "./mockData", "./types". Do NOT import framer-motion, @react-three/fiber, @react-three/drei, gsap, or recharts.
-6. TRUE MULTI-PAGE ROUTING (CRITICAL): When the navbar has 3+ links (e.g. Work, About, Archive, Contact, Services), NEVER use #section anchor jumps on one single page! Implement REAL separate page views using activePage state synced with window.location.hash (#/, #/work, #/about, #/archive, #/contact) and conditional rendering ({activePage === "home" && ...}, {activePage === "work" && ...}, {activePage === "about" && ...}, {activePage === "archive" && ...}, {activePage === "contact" && ...}) sharing the exact same header & footer. Also ensure every <img> uses w-full h-full object-cover inside an explicit aspect-[...] container.
+6. TRUE MULTI-PAGE ROUTING (CRITICAL): When the navbar has 3+ links (e.g. Work, About, Archive, Contact, Services), NEVER use #section anchor jumps on one single page! Implement REAL separate page views in "/App.tsx" using:
+   const [activePage, setActivePage] = useState("home");
+   const navigate = (p: string) => { setActivePage(p); try { window.location.hash = "/" + p; } catch {} window.scrollTo(0, 0); };
+   Render each nav item as a button calling navigate("work"), navigate("about"), etc. (NOT <a href="#work">!) and render dedicated views ({activePage === "home" && ...}, {activePage === "work" && ...}, {activePage === "about" && ...}, {activePage === "contact" && ...}) sharing the same header & footer. Ensure every <img> uses w-full h-full object-cover inside an explicit aspect-[...] container.
 7. SCROLL & MOTION ANIMATIONS: Always include <ScrollProgressBar /> at the top, wrap major sections in <Reveal variant="fade-up" | "blur-in" | "clip-reveal">, and use <StaggerGrid> / <ParallaxSection> for card grids and imagery so scrolling feels fluid and alive.
 8. Keep navbar links concise (1-2 words, whitespace-nowrap), ensure 390px mobile responsiveness, NEVER invent external .mp4 URLs (only use ASSETS["key"] for videos), make buttons/modals interactive, and export default function App() from "/App.tsx".
 ${isEdit ? '6. TURBO EDITS: Prefer <search-replace path="/file.tsx">\\n<<<<<<< SEARCH\\n...\\n=======\\n...\\n>>>>>>> REPLACE\\n</search-replace> or return ONLY modified/new files.' : ""}`
@@ -187,7 +191,10 @@ ${isEdit ? '6. TURBO EDITS: Prefer <search-replace path="/file.tsx">\\n<<<<<<< S
 6. IMMUTABILITY, ACCESSIBILITY & INTERACTIVITY: Every button, search, filter, tab, modal, drawer, and form MUST work with React state + localStorage persistence. Use <button type="button"> (never clickable <div>) for interactive cards, add aria-label to all icon-only buttons, ensure every <select> default value matches one of its <option> values, keep section ids unique & matching every #anchor nav link, clear previous toast timers before setting a new one, and avoid "as any". NEVER mutate arrays or objects in place (always copy first like [...items].sort(...)). Pass plain string title to KanbanColumn when also passing count.
 7. Export default function App() from "/App.tsx". Always ensure all JSX tags are balanced and closed, use <T,> instead of <T> for TypeScript generics in .tsx, NEVER put '?' inside destructured parameters (write ({ title }: { title?: string }), NEVER ({ title?: string })), and never leave stray backticks or incomplete JSX expressions.
 8. MOBILE 390px & NAVBAR PERFECTION: Always use responsive display sizes (e.g. text-3xl sm:text-5xl lg:text-6xl, never unscaled text-7xl on mobile), wrap wide tables in overflow-x-auto, keep navbar links concise (1-2 words) with whitespace-nowrap so headers NEVER wrap onto two lines, and ensure zero horizontal overflow on 390px mobile viewports.
-9. TRUE MULTI-PAGE ROUTING (CRITICAL): Whenever the navbar has 3+ links (e.g. Home, Work, About, Archive, Contact, Services, Insights), NEVER use <a href="#work"> or scrollIntoView to jump down one long page! Implement REAL separate page views in "/App.tsx" (and "/components/*.tsx") using activePage state synced with window.location.hash (#/, #/work, #/about, #/archive, #/contact) and conditional rendering ({activePage === "home" && ...}, {activePage === "work" && ...}, {activePage === "about" && ...}, {activePage === "archive" && ...}, {activePage === "contact" && ...}) sharing the exact same header and footer! Clicking any header link MUST switch to that dedicated full-depth page view (and highlight the active nav item). Also ensure every <img> uses w-full h-full object-cover inside an explicit aspect-[...] or fixed-height container.
+9. TRUE MULTI-PAGE ROUTING (CRITICAL): Whenever the navbar has 3+ links (e.g. Home, Work, About, Archive, Contact, Services, Insights), NEVER use <a href="#work"> or scrollIntoView to jump down one long page! Implement REAL separate page views in "/App.tsx" (and "/components/*.tsx") using:
+   const [activePage, setActivePage] = useState("home");
+   const navigate = (p: string) => { setActivePage(p); try { window.location.hash = "/" + p; } catch {} window.scrollTo(0, 0); };
+   Every nav link MUST be a <button type="button" onClick={() => navigate("...")}> and render dedicated views ({activePage === "home" && ...}, {activePage === "work" && ...}, {activePage === "about" && ...}, {activePage === "archive" && ...}, {activePage === "contact" && ...}) sharing the exact same header and footer! Also ensure every <img> uses w-full h-full object-cover inside an explicit aspect-[...] or fixed-height container.
 10. SCROLL & MOTION ANIMATIONS (MANDATORY): Always include <ScrollProgressBar /> at the top of the app, wrap major sections in <Reveal variant="fade-up" | "blur-in" | "clip-reveal">, and use <StaggerGrid> / <ParallaxSection> / <KineticTypography> for grids and headlines so every page has smooth scroll-triggered motion.
 ${isEdit ? '10. TURBO EDITS & TOKEN-SAVER: For small edits to an existing file, prefer <search-replace path="/file.tsx">\\n<<<<<<< SEARCH\\n...exact lines...\\n=======\\n...new lines...\\n>>>>>>> REPLACE\\n</search-replace> instead of rewriting the whole file! Return ONLY created or modified files (omit unchanged files).' : ""}`;
 
@@ -207,7 +214,7 @@ ${isEdit ? "Update the existing React + Tailwind app." : "Create a complete, vis
 ${
   isEdit
     ? `USER CUSTOMIZATION PRIORITY (CRITICAL):
-- The user's request below is the #1 priority. Follow every instruction literally.
+- The user's request below is the #1 priority. Follow every instruction literally and ALWAYS return complete updated <file path="..."> blocks (or exact <search-replace>) so changes apply cleanly—never reply with prose only when code changes are requested.
 - NATURAL-LANGUAGE COLOR RULES:
   * If the user asks for a GLOBAL theme/palette change (e.g. "Change my primary color to emerald green", "Make the entire website light with an ivory background", "Use a black and gold luxury theme"), output an optional <theme>{"mode":"light"|"dark","tokens":{"primary":"#..."}}</theme> JSON patch updating ONLY the requested tokens while preserving brand colors they didn't ask to change.
   * If the user asks to change ONLY ONE section or component (e.g. "Change only the hero section's background to dark blue"), do NOT output <theme>—edit only that section's styling!
@@ -309,7 +316,18 @@ CONVERSATIONAL vs CODE MODE:
 // Main React component
 </file>
 
-${architecturalPlan ? `\nLOCKED ARCHITECTURAL & MOTION PLAN (PASSED PRE-CODE UI/UX GATE — EXECUTE THIS EXACTLY):\n${architecturalPlan}\n` : ""}${isEdit ? `Current Files:${compactFiles}\n\n` : ""}User Request: "${userPrompt}"`;
+${
+  conversationHistory && conversationHistory.length > 0
+    ? `\nRECENT CONVERSATION MEMORY (use this to understand "continue", "fix that", or follow-up references):\n${conversationHistory
+        .slice(-6)
+        .map((m) => `- ${m.role.toUpperCase()}: ${m.content.slice(0, 320)}`)
+        .join("\n")}\n`
+    : ""
+}${
+  isEdit && /^(continue|go on|keep going|finish|proceed|next)\b/i.test(userPrompt.trim())
+    ? `\nCONTINUE INSTRUCTION: The user said "${userPrompt.trim()}" — continue and complete the exact pending task/fix from the recent conversation above and output the updated <file path="..."> blocks.\n`
+    : ""
+}${architecturalPlan ? `\nLOCKED ARCHITECTURAL & MOTION PLAN (PASSED PRE-CODE UI/UX GATE — EXECUTE THIS EXACTLY):\n${architecturalPlan}\n` : ""}${isEdit ? `Current Files:${compactFiles}\n\n` : ""}User Request: "${userPrompt}"`;
 }
 
 export function buildArchitecturalPlannerPrompt(opts: {
