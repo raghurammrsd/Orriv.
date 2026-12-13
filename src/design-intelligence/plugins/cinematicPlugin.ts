@@ -58,14 +58,15 @@ export function runCinematicMotionPlugin(
         "ScrollProgressBar",
         "Reveal",
         "StaggerGrid",
+        "NumberTicker",
+        "Marquee",
+        "InteractiveIndexRows",
         "ParallaxSection",
         "KineticTypography",
-        "ShaderImagePlane",
-        "HorizontalStoryTrack",
       ],
       directive: compactMode
-        ? "Cinematic Plugin (Editorial/Business): Include <ScrollProgressBar />, wrap sections in <Reveal variant='fade-up'|'clip-reveal'>, use <StaggerGrid> for card rows and <ParallaxSection> or <ShaderImagePlane> for imagery."
-        : "Orriv Cinematic Plugin (Editorial/Business): Include <ScrollProgressBar /> at top, wrap every major section in <Reveal variant='fade-up'|'blur-in'|'clip-reveal'>, use <StaggerGrid> for service/project grids, <ParallaxSection> for media depth, and <KineticTypography> or <ShaderImagePlane> where fitting.",
+        ? "Cinematic Plugin (Editorial/Business): Include <ScrollProgressBar />, wrap sections in <Reveal variant='fade-up'|'clip-reveal'>, use <Marquee> for partner logos, <NumberTicker> for scroll-triggered stats, <InteractiveIndexRows> for service/project lists, and <StaggerGrid> / <ParallaxSection>."
+        : "Orriv Cinematic Plugin (Editorial/Business): Include <ScrollProgressBar /> at top, wrap every major section in <Reveal variant='fade-up'|'blur-in'|'clip-reveal'>, use <Marquee> for infinite-scrolling partner strips, <NumberTicker> for scroll-triggered metric count-ups, <InteractiveIndexRows> for editorial service/work lists, <StaggerGrid> for grids, and <ParallaxSection> / <KineticTypography>.",
     };
   }
 

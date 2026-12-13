@@ -4893,66 +4893,66 @@ export function NumberTicker({
   value,
   prefix = "",
   suffix = "",
+  durationMs = 1400,
 }: {
   value: number;
   prefix?: string;
   suffix?: string;
+  durationMs?: number;
 }) {
+  const ref = useRef<HTMLSpanElement>(null);
   const [display, setDisplay] = useState(0);
+  const [hasStarted, setHasStarted] = useState(false);
+
   useEffect(() => {
-    let start = 0;
-    const inc = value / 24;
-    const timer = setInterval(() => {
-      start += inc;
-      if (start >= value) {
-        setDisplay(value);
-        clearInterval(timer);
-      } else if (shape === "submersible") {
-        const darkMat = new THREE.MeshStandardMaterial({ color: "#0f172a", metalness: 0.7, roughness: 0.35, wireframe });
-        const glassMat = new THREE.MeshPhysicalMaterial({ color: "#bae6fd", metalness: 0.1, roughness: 0.08, transmission: 0.65, transparent: true, opacity: 0.78, wireframe });
-        const accentMat = new THREE.MeshStandardMaterial({ color: "#38bdf8", emissive: "#0284c7", emissiveIntensity: 0.55, metalness: 0.5, roughness: 0.25, wireframe });
+    const el = ref.current;
+    if (!el) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setHasStarted(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setHasStarted(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.2 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
-        const hullGeo = new THREE.CapsuleGeometry(0.62, 1.75, 16, 32);
-        hullGeo.rotateZ(Math.PI / 2);
-        const hullMesh = new THREE.Mesh(hullGeo, metalMat);
-
-        const domeGeo = new THREE.SphereGeometry(0.54, 32, 24, 0, Math.PI * 2, 0, Math.PI * 0.5);
-        domeGeo.rotateZ(-Math.PI / 2);
-        const domeMesh = new THREE.Mesh(domeGeo, glassMat);
-        domeMesh.position.set(1.08, 0, 0);
-
-        const sailGeo = new THREE.BoxGeometry(0.75, 0.42, 0.22);
-        const sailMesh = new THREE.Mesh(sailGeo, darkMat);
-        sailMesh.position.set(0.15, 0.68, 0);
-
-        const thrusterGeo = new THREE.CylinderGeometry(0.14, 0.16, 0.62, 20);
-        thrusterGeo.rotateZ(Math.PI / 2);
-        const thrusterL = new THREE.Mesh(thrusterGeo, darkMat);
-        thrusterL.position.set(-0.2, 0, 0.76);
-        const thrusterR = new THREE.Mesh(thrusterGeo, darkMat);
-        thrusterR.position.set(-0.2, 0, -0.76);
-
-        const shroudGeo = new THREE.TorusGeometry(0.32, 0.05, 12, 32);
-        shroudGeo.rotateY(Math.PI / 2);
-        const propGroup = new THREE.Group();
-        propGroup.add(new THREE.Mesh(shroudGeo, accentMat));
-        propGroup.position.set(-1.35, 0, 0);
-
-        const sonarGeo = new THREE.BoxGeometry(1.1, 0.16, 0.46);
-        const sonarMesh = new THREE.Mesh(sonarGeo, accentMat);
-        sonarMesh.position.set(0.25, -0.64, 0);
-
-        root.add(hullMesh, domeMesh, sailMesh, thrusterL, thrusterR, propGroup, sonarMesh);
-        subParts = { dome: domeMesh, sail: sailMesh, thrusterL, thrusterR, prop: propGroup, sonar: sonarMesh };
-        disposables.push(darkMat, glassMat, accentMat, hullGeo, domeGeo, sailGeo, thrusterGeo, shroudGeo, sonarGeo);
+  useEffect(() => {
+    if (!hasStarted) return;
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      setDisplay(value);
+      return;
+    }
+    let rafId = 0;
+    const startTime = performance.now();
+    const tick = (now: number) => {
+      const elapsed = now - startTime;
+      const progress = Math.min(1, elapsed / Math.max(200, durationMs));
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setDisplay(Math.round(value * eased));
+      if (progress < 1) {
+        rafId = requestAnimationFrame(tick);
       } else {
-        setDisplay(Math.round(start));
+        setDisplay(value);
       }
-    }, 20);
-    return () => clearInterval(timer);
-  }, [value]);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [hasStarted, value, durationMs]);
+
   return (
-    <span className="tabular-nums">
+    <span ref={ref} className="tabular-nums">
       {prefix}
       {display.toLocaleString()}
       {suffix}
@@ -4964,23 +4964,152 @@ export function Marquee({
   items,
   children,
   className = "",
+  speedSeconds = 28,
+  pauseOnHover = true,
 }: {
   items?: React.ReactNode[];
   children?: React.ReactNode;
   className?: string;
+  speedSeconds?: number;
+  pauseOnHover?: boolean;
 }) {
   const list = Array.isArray(items) ? items : [];
+  const trackItems =
+    list.length > 0
+      ? list.map((item, i) => (
+          <div
+            key={i}
+            className="text-xs font-medium text-[var(--muted)] shrink-0 px-6"
+          >
+            {safeNode(item)}
+          </div>
+        ))
+      : children;
+
   return (
-    <div className={cn("overflow-hidden py-3 border-y border-[var(--border)]", className)}>
-      <div className="flex gap-8 items-center justify-center flex-wrap">
-        {list.length > 0
-          ? list.map((item, i) => (
-              <div key={i} className="text-xs font-medium text-[var(--muted)] shrink-0">
-                {safeNode(item)}
-              </div>
-            ))
-          : children}
+    <div
+      className={cn(
+        "relative overflow-hidden py-4 border-y border-[var(--border)]",
+        pauseOnHover ? "orriv-marquee-pause" : "",
+        className
+      )}
+      style={{
+        maskImage:
+          "linear-gradient(to right, transparent 0%, black 8%, black 92%, transparent 100%)",
+        WebkitMaskImage:
+          "linear-gradient(to right, transparent 0%, black 8%, black 92%, transparent 100%)",
+      }}
+    >
+      <style>{"@keyframes orrivMarquee { 0% { transform: translate3d(0, 0, 0); } 100% { transform: translate3d(-50%, 0, 0); } } .orriv-marquee-pause:hover .orriv-marquee-track { animation-play-state: paused !important; } @media (prefers-reduced-motion: reduce) { .orriv-marquee-track { animation: none !important; } }"}</style>
+      <div
+        className="orriv-marquee-track flex w-max items-center"
+        style={{
+          animation: "orrivMarquee " + speedSeconds + "s linear infinite",
+        }}
+      >
+        <div className="flex items-center shrink-0">{trackItems}</div>
+        <div className="flex items-center shrink-0" aria-hidden="true">
+          {trackItems}
+        </div>
       </div>
+    </div>
+  );
+}
+
+export function InteractiveIndexRows({
+  rows = [],
+  className = "",
+}: {
+  rows: {
+    id?: string;
+    number?: string;
+    icon?: React.ReactNode;
+    title: string;
+    description?: string;
+    ctaLabel?: string;
+    href?: string;
+    onClick?: () => void;
+  }[];
+  className?: string;
+}) {
+  const list = Array.isArray(rows) ? rows : [];
+  return (
+    <div
+      className={cn(
+        "divide-y divide-[var(--border)] border-y border-[var(--border)]",
+        className
+      )}
+    >
+      {list.map((row, idx) => {
+        const inner = (
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-8 items-center py-7 px-4 md:px-6">
+            <div className="md:col-span-5 flex items-center gap-4 min-w-0">
+              {row.number ? (
+                <span className="text-xs font-mono tracking-widest text-[var(--muted)] shrink-0">
+                  {row.number}
+                </span>
+              ) : null}
+              {row.icon ? (
+                <span className="text-[var(--muted)] group-hover:text-[var(--accent)] transition-colors duration-300 shrink-0">
+                  {safeNode(row.icon)}
+                </span>
+              ) : null}
+              <h3 className="text-xl md:text-2xl font-medium tracking-tight text-[var(--text)] transition-all duration-300 group-hover:italic group-hover:text-[var(--accent)] group-hover:translate-x-2 truncate">
+                {row.title}
+              </h3>
+            </div>
+            <div className="md:col-span-5">
+              {row.description ? (
+                <p className="text-sm text-[var(--muted)] leading-relaxed">
+                  {row.description}
+                </p>
+              ) : null}
+            </div>
+            <div className="md:col-span-2 flex md:justify-end">
+              {row.ctaLabel ? (
+                <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-[var(--text)] group-hover:text-[var(--accent)] transition-colors duration-300">
+                  <span>{row.ctaLabel}</span>
+                  <span className="inline-block transition-transform duration-300 group-hover:translate-x-1.5">
+                    →
+                  </span>
+                </span>
+              ) : (
+                <span className="inline-block text-sm text-[var(--muted)] group-hover:text-[var(--accent)] transition-transform duration-300 group-hover:translate-x-1.5">
+                  →
+                </span>
+              )}
+            </div>
+          </div>
+        );
+
+        const baseClass =
+          "group block w-full text-left transition-colors duration-300 hover:bg-[var(--surface)]";
+
+        if (row.href) {
+          return (
+            <a key={row.id || idx} href={row.href} className={baseClass}>
+              {inner}
+            </a>
+          );
+        }
+        if (row.onClick) {
+          return (
+            <button
+              key={row.id || idx}
+              type="button"
+              onClick={row.onClick}
+              className={baseClass}
+            >
+              {inner}
+            </button>
+          );
+        }
+        return (
+          <div key={row.id || idx} className={baseClass}>
+            {inner}
+          </div>
+        );
+      })}
     </div>
   );
 }
