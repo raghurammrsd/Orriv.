@@ -1045,7 +1045,7 @@ export function Product3DStage({
               style={{ backgroundColor: "var(--accent, #6366f1)", color: "var(--accent-fg, #fff)" }}
               className="w-full py-2.5 rounded-xl text-xs font-semibold shadow-lg hover:brightness-110 transition cursor-pointer"
             >
-              {actionLabel}
+              {safeNode(actionLabel)}
             </button>
           )}
         </div>
@@ -4245,7 +4245,7 @@ export function FullBleedVideoHero({
                 onClick={onCtaClick}
                 className="inline-flex items-center gap-2.5 px-6 py-3 rounded-full bg-white text-zinc-950 text-sm font-semibold shadow-xl hover:scale-[1.03] transition cursor-pointer"
               >
-                <span>{ctaLabel}</span>
+                <span>{safeNode(ctaLabel)}</span>
                 <span>→</span>
               </button>
             </div>
@@ -5090,7 +5090,7 @@ export function InteractiveIndexRows({
             <div className="md:col-span-2 flex md:justify-end">
               {row.ctaLabel ? (
                 <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-[var(--text)] group-hover:text-[var(--accent)] transition-colors duration-300">
-                  <span>{row.ctaLabel}</span>
+                  <span>{safeNode(row.ctaLabel)}</span>
                   <span className="inline-block transition-transform duration-300 group-hover:translate-x-1.5">
                     →
                   </span>
@@ -5345,7 +5345,7 @@ export function CaseStudyShowcase({
                   onClick={item.onSelect}
                   className="group mt-6 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-[var(--text)] hover:text-[var(--accent)] transition-colors"
                 >
-                  <span>{item.ctaLabel}</span>
+                  <span>{safeNode(item.ctaLabel)}</span>
                   <span className="inline-block transition-transform duration-300 group-hover:translate-x-1.5">
                     →
                   </span>
@@ -5444,21 +5444,21 @@ export function HeroSplit({
   return (
     <section className="max-w-6xl mx-auto px-4 py-8 sm:py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
       <div className="lg:col-span-7 space-y-5">
-        {badge && <Badge variant="indigo">{badge}</Badge>}
+        {badge && <Badge variant="indigo">{safeNode(badge)}</Badge>}
         <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-[var(--text)] leading-[1.1]">
-          {title}
+          {safeNode(title)}
         </h1>
         <p className="text-sm sm:text-base text-[var(--muted)] max-w-xl leading-relaxed">
-          {subtitle}
+          {safeNode(subtitle)}
         </p>
         {(primaryCta || secondaryCta) && (
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            {primaryCta}
-            {secondaryCta}
+            {safeNode(primaryCta)}
+            {safeNode(secondaryCta)}
           </div>
         )}
       </div>
-      {rightSlot && <div className="lg:col-span-5">{rightSlot}</div>}
+      {rightSlot && <div className="lg:col-span-5">{safeNode(rightSlot)}</div>}
     </section>
   );
 }
@@ -5529,9 +5529,9 @@ export function PricingCard({
         </ul>
       </div>
       {highlighted ? (
-        <ShimmerButton onClick={onSelect} className="w-full">{ctaLabel}</ShimmerButton>
+        <ShimmerButton onClick={onSelect} className="w-full">{safeNode(ctaLabel)}</ShimmerButton>
       ) : (
-        <Button variant="secondary" onClick={onSelect} className="w-full">{ctaLabel}</Button>
+        <Button variant="secondary" onClick={onSelect} className="w-full">{safeNode(ctaLabel)}</Button>
       )}
     </div>
   );
