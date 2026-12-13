@@ -61,6 +61,22 @@ const COMPONENT_COMPOSITION_DIRECTIVE = `PURE COMPONENT COMPOSITION (AI-DRIVEN D
 - Avoid repeating the same generic 3-equal-cards row or boilerplate announcement-bar layout—tailor the composition to what makes this specific brand and product shine.
 - For custom SVG dials/clocks/gauges, ALWAYS set transformOrigin: "center" or SVG transform="rotate(deg cx cy)" so hands/needles stay centered on the pivot.`;
 
+function compactDesignMd(raw: string, maxChars = 7500): string {
+  const cleaned = raw
+    .replace(/\r\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  if (cleaned.length <= maxChars) return cleaned;
+  // Preserve every markdown section proportionally so Typography, Components, and Layout at the bottom are never cut off
+  const sections = cleaned.split(/\n(?=#{1,3}\s+)/);
+  if (sections.length <= 1) return cleaned.slice(0, maxChars);
+  const perSection = Math.max(450, Math.floor(maxChars / sections.length));
+  return sections
+    .map((sec) => (sec.length > perSection ? sec.slice(0, perSection).trimEnd() + "…" : sec))
+    .join("\n\n")
+    .slice(0, maxChars);
+}
+
 export function buildSystemPrompt(
   currentFiles: GeneratedFiles | null,
   userPrompt: string,
@@ -119,8 +135,14 @@ export function buildSystemPrompt(
       ? `\nAUTO AI PALETTE MODE: Invent your own original, domain-authentic hex palette (NEVER default to #2563eb blue or preset palettes). You MUST emit <theme>{"mode":"light"|"dark","name":"<Brand Palette>","tokens":{"bg":"#...","surface":"#...","elevatedSurface":"#...","primary":"#...","primaryFg":"#...","primaryHover":"#...","secondary":"#...","secondaryFg":"#...","accent":"#...","accentFg":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> matching Section 1 of your Architectural Blueprint and consume var(--bg), var(--surface), var(--primary), var(--primary-fg), var(--accent), var(--text), var(--muted), var(--border).\n`
       : "";
   const activeDesignMd = (designMd || currentFiles?.["/DESIGN.md"] || "").trim();
-  const designMdContext = activeDesignMd
-    ? `\nAUTHORITATIVE DESIGN.md SPECIFICATION (VoltAgent/awesome-design-md standard — follow its atmosphere, color roles, typography, spacing, and component styling strictly):\n${activeDesignMd.slice(0, 3800)}\n`
+  const compactedDesignMd = activeDesignMd ? compactDesignMd(activeDesignMd, 7500) : "";
+  const designMdContext = compactedDesignMd
+    ? `\nAUTHORITATIVE DESIGN.md SPECIFICATION (OVERRIDE PRIORITY #1 — supersedes default Typography/Layout suggestions whenever they conflict):
+${compactedDesignMd}
+DESIGN.md EXECUTION RULES:
+- TYPOGRAPHY & FONTS: Use the exact font families, weights, display scale, and tracking defined in DESIGN.md (load Google Fonts cleanly via <link> or style injection in /App.tsx if needed).
+- LAYOUT, SPACING & SHAPE: Apply DESIGN.md's exact grid structure, whitespace/padding, border-radius (sharp vs rounded vs pill), and border/elevation discipline across every section, card, and button.
+- COLORS & /DESIGN.md: Emit matching <theme> tokens and also write/update <file path="/DESIGN.md">.\n`
     : `\nDESIGN.md SYSTEM RULE: On initial builds, also emit <file path="/DESIGN.md"> documenting this site's visual atmosphere, color roles, typography & tracking, and component/elevation rules so future edits stay visually consistent.\n`;
   const blueprintBlock = isEdit
     ? compiledDesign.editConsistencyBlock
@@ -418,7 +440,7 @@ Your job is to deeply plan the ENTIRE website BEFORE a single line of React code
 
 ${compiledDesign.promptBlock}
 ${masterBrief ? `\n${masterBrief}` : ""}
-${designMd?.trim() ? `\nAUTHORITATIVE DESIGN.md SPECIFICATION (follow its exact atmosphere, color roles, typography & component rules):\n${designMd.trim().slice(0, 3200)}` : ""}
+${designMd?.trim() ? `\nAUTHORITATIVE DESIGN.md SPECIFICATION (OVERRIDE PRIORITY #1 — follow its exact fonts, tracking, layout/spacing, border-radius, elevation & color roles):\n${compactDesignMd(designMd, 6000)}` : ""}
 
 AVAILABLE ORRIV REACT & MOTION LIBRARY ("./components/ui" + animejs + three + react-aria-components):
 ${compactMode ? COMPACT_COMPONENT_CATALOG : COMPONENT_CATALOG}

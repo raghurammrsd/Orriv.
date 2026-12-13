@@ -361,7 +361,7 @@ export default function StudioPage() {
     setShowDesignMdModal(false);
     if (markdown && currentFiles && !isGenerating) {
       void sendPrompt(
-        `Apply the "${label}" DESIGN.md design system across the existing website—updating /DESIGN.md, <theme> color tokens, typography, borders, and surface styling while preserving all pages, content, and interactive features.`,
+        `Apply the "${label}" DESIGN.md design system across the existing website—updating /DESIGN.md, <theme> color tokens, font families & tracking, border radius, card/button styling, and layout spacing to match DESIGN.md while preserving all pages, content, and interactive features.`,
         undefined,
         undefined,
         undefined,
