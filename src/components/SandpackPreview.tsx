@@ -1203,7 +1203,7 @@ ${
         <iframe
           ref={iframeRef}
           key={refreshNonce}
-          title="Orriv Live Preview"
+          aria-label="Orriv Live Preview"
           srcDoc={previewHtml}
           sandbox="allow-scripts allow-modals allow-forms"
           className="w-full h-full border-0 bg-white"

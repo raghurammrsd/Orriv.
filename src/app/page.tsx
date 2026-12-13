@@ -4307,6 +4307,60 @@ export default function StudioPage() {
                           }}
                         />
                       </div>
+                      {(streamArchitecturalPlan || streamingFiles.length > 0) && (
+                        <div className="mt-3 mx-auto max-w-md rounded-xl border border-slate-200/90 bg-white/95 p-3 text-left shadow-sm space-y-2">
+                          {streamArchitecturalPlan && (() => {
+                            const hexes = Array.from(
+                              new Set(streamArchitecturalPlan.match(/#[0-9a-fA-F]{6}\b/g) || [])
+                            ).slice(0, 6);
+                            const excerpt = streamArchitecturalPlan
+                              .split("\n")
+                              .filter((l) => l.trim())
+                              .slice(0, 3)
+                              .join(" · ");
+                            return (
+                              <div className="space-y-1.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[10.5px] font-semibold text-indigo-700 uppercase tracking-wider">
+                                    Live Blueprint
+                                  </span>
+                                  {hexes.length > 0 && (
+                                    <span className="inline-flex items-center gap-1">
+                                      {hexes.map((h) => (
+                                        <span
+                                          key={h}
+                                          title={h}
+                                          className="w-2.5 h-2.5 rounded-full border border-black/10"
+                                          style={{ backgroundColor: h }}
+                                        />
+                                      ))}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-slate-600 line-clamp-2 leading-snug">
+                                  {excerpt}
+                                </p>
+                              </div>
+                            );
+                          })()}
+                          {streamingFiles.length > 0 && (
+                            <div className="flex flex-wrap gap-1 pt-1 border-t border-slate-100">
+                              {streamingFiles.map((sf) => (
+                                <span
+                                  key={sf.path}
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono border ${
+                                    sf.done
+                                      ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                                      : "bg-blue-50 border-blue-200 text-blue-700"
+                                  }`}
+                                >
+                                  {sf.done ? "✓" : "⟳"} {sf.path}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
                       <p className="text-[11px] text-slate-500 font-medium pt-1">
                         Live preview will render automatically once ready
                       </p>
