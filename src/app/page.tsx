@@ -1012,8 +1012,8 @@ export default function StudioPage() {
             ranDirect = true;
           } catch (directErr) {
             const msg = directErr instanceof Error ? directErr.message : String(directErr);
-            // Fall back to server /api/chat only on network/CORS blocks
-            if (!/Failed to fetch|NetworkError|Load failed|CORS/i.test(msg)) {
+            // Fall back to server /api/chat on network/CORS blocks or stale deploy ChunkLoadError
+            if (!/Failed to fetch|NetworkError|Load failed|CORS|Loading chunk|ChunkLoadError/i.test(msg)) {
               throw directErr;
             }
           } finally {
