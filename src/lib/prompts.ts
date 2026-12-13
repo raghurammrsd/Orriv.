@@ -99,7 +99,7 @@ export function buildSystemPrompt(
   const isEdit = currentFiles && Object.keys(currentFiles).length > 0;
   const wantsFullRedesign =
     referenceImageIntent === "exact-replication" ||
-    /\b(redesign\s+(?:everything|the\s+whole|entire|all|from\s+scratch)|start\s+over|completely\s+new\s+design|rebuild\s+everything)\b/i.test(
+    /\b(completely\s+redesign|redesign\s+(?:everything|the\s+whole|entire|all|from\s+scratch|the\s+layout)|start\s+over|completely\s+new\s+design|rebuild\s+everything)\b/i.test(
       userPrompt
     );
   const userWantsBlur = /\b(blur|blurry|frosted|soft\s+focus|defocus)\b/i.test(userPrompt);
@@ -141,7 +141,7 @@ export function buildSystemPrompt(
 ${compactedDesignMd}
 DESIGN.md EXECUTION RULES:
 - TYPOGRAPHY & FONTS: Use the exact font families, weights, display scale, and tracking defined in DESIGN.md (load Google Fonts cleanly via <link> or style injection in /App.tsx if needed).
-- LAYOUT, SPACING & SHAPE: Apply DESIGN.md's exact grid structure, whitespace/padding, border-radius (sharp vs rounded vs pill), and border/elevation discipline across every section, card, and button.
+- LAYOUT, SPACING & SHAPE: Apply DESIGN.md's exact grid structure, whitespace/padding, border-radius (sharp vs rounded vs pill), and border/elevation discipline across every section, card, and button. Keep top navbar links concise (<= 5 links, single-line whitespace-nowrap, never wrapping to 2 lines).
 - COLORS & /DESIGN.md: Emit matching <theme> tokens and also write/update <file path="/DESIGN.md">.\n`
     : `\nDESIGN.md SYSTEM RULE: On initial builds, also emit <file path="/DESIGN.md"> documenting this site's visual atmosphere, color roles, typography & tracking, and component/elevation rules so future edits stay visually consistent.\n`;
   const blueprintBlock = isEdit
