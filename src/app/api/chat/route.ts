@@ -4,6 +4,7 @@ import {
   detectProviderFromKey,
   discoverAccessibleModel,
   listAccessibleModels,
+  runArchitecturalPlanPass,
   runByokLlm,
   runVisionCritique,
 } from "@/lib/llm";
@@ -120,8 +121,16 @@ async function applyQualityParityPass(params: {
   );
   const combinedSource = Object.values(result.files).join("\n");
   const missingScrollMotion =
-    promptWantsScrollMotion &&
+    (promptWantsScrollMotion || appLines >= 65) &&
     !/<Reveal\b|<ScrollProgressBar\b|<ParallaxSection\b|<StaggerGrid\b|<HorizontalStoryTrack\b|anime\(/i.test(
+      combinedSource
+    );
+  const navLinkMatches = appCode.match(/links\s*=\s*\{\[([\s\S]*?)\]\}/);
+  const hasManyNavLinks =
+    (navLinkMatches?.[1]?.match(/label\s*:/g)?.length || 0) >= 3;
+  const missingMultiPageRouting =
+    hasManyNavLinks &&
+    !/window\.location\.hash|activePage|currentPage|activeView|route/i.test(
       combinedSource
     );
   const needsUpgrade =
@@ -132,13 +141,14 @@ async function applyQualityParityPass(params: {
     motionUiUxCount < 2 ||
     usesGenericHeroSplit ||
     missingScrollMotion ||
+    missingMultiPageRouting ||
     missingTheme ||
     missingNavbar ||
     emptyImageHero;
 
   if (!needsUpgrade) return result;
 
-  onStatus?.("Orriv Craft Gate: Refining layout, typography & motion...");
+  onStatus?.("Post-Code UI/UX Gate: Auditing routing, motion & accessibility...");
   try {
     const expanded = await runByokLlm({
       provider: result.usedProvider || body.provider || "auto",
@@ -150,10 +160,11 @@ async function applyQualityParityPass(params: {
       deviceTarget: body.deviceTarget || "desktop",
       mediaAssets: body.mediaAssets || [],
       themeConfig: body.themeConfig || null,
-      prompt: `Polish and upgrade this website for "${(body.prompt || "").trim()}" using Orriv's Design & Motion Component System:
+      prompt: `Polish and upgrade this website for "${(body.prompt || "").trim()}" using Orriv's UI/UX Pro Max & Motion Gate:
 1. Ensure <theme>{"mode":"light"|"dark","name":"...","tokens":{"bg":"#...","surface":"#...","primary":"#...","primaryFg":"#...","accent":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> is emitted with brand-authentic colors (never default #2563eb SaaS blue unless requested) and all surfaces/buttons use var(--bg), var(--surface), var(--primary), var(--primary-fg), var(--text).
 2. Ensure <GlassNavbar logo="<Brand Name>" links={[...]} /> is rendered at the top, every <ImageHero> / <MediaCard> / <ShaderImagePlane> has imageUrl="IMAGE_SEARCH(\\"specific descriptive subject\\")" without fictional brand names, and at least 4 distinct "./components/ui" primitives are used.
-3. MANDATORY MOTION & UI/UX PRO MAX UPGRADE: Compose at least 3 category-appropriate interactive/motion primitives from "./components/ui" (e.g., Reveal with clip-reveal/blur-in, ParallaxSection, ShaderImagePlane, Choreographed3DStage, HorizontalStoryTrack, CompareSlider, Lens, BentoGrid, MagicCard, BorderBeam, AnimatedBeams, MacbookScrollStage, SVGPathReveal, KineticTypography, or animejs timelines) tailored to the brand—vary motion by industry instead of repeating the same effect. Remove any generic pill-badge-above-H1 + 3-KPI stat strip or HeroSplit/HeroCentered if present.`,
+3. MANDATORY MOTION & UI/UX PRO MAX UPGRADE: Include <ScrollProgressBar />, wrap sections in <Reveal>, and compose at least 3 category-appropriate interactive/motion primitives from "./components/ui" (e.g., StaggerGrid, NumberTicker, Marquee, InteractiveIndexRows, ParallaxSection, ShaderImagePlane, Choreographed3DStage, HorizontalStoryTrack, CompareSlider, Lens, BentoGrid, MagicCard, BorderBeam, KineticTypography, or animejs timelines) tailored to the brand. Remove any generic pill-badge-above-H1 + 3-KPI stat strip or HeroSplit/HeroCentered if present.
+4. MULTI-PAGE ROUTING & ACCESSIBILITY: If the navbar has 3+ links, sync activePage state with window.location.hash (#/, #/services, #/work, #/about, #/contact) so clicking nav links switches dedicated views (sharing header & footer). Use <button type="button"> for interactive cards and add aria-label on icon-only buttons.`,
       currentFiles: result.files,
     });
     const healedExpanded = healGeneratedFiles(expanded.files);
@@ -319,7 +330,41 @@ export async function POST(req: NextRequest) {
             controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
           };
           try {
-            emit({ type: "status", message: "Planning architecture & resolving media..." });
+            const isInitialBuild =
+              !body.currentFiles || Object.keys(body.currentFiles).length === 0;
+            let architecturalPlan = "";
+            if (isInitialBuild && !body.referenceImageDataUrl) {
+              emit({
+                type: "status",
+                message:
+                  "Orriv Architect: Planning brand, pages & motion choreography...",
+              });
+              architecturalPlan = await runArchitecturalPlanPass({
+                provider: body.provider || "auto",
+                apiKey,
+                model: body.model || null,
+                aesthetic: body.aesthetic || "auto",
+                buttonStyle: body.buttonStyle || "auto",
+                deviceTarget: body.deviceTarget || "desktop",
+                mediaAssets: body.mediaAssets || [],
+                themeConfig: body.themeConfig || null,
+                sitePlan: body.sitePlan || null,
+                prompt: (body.prompt || "").trim(),
+              });
+              if (architecturalPlan) {
+                emit({
+                  type: "status",
+                  message:
+                    "Pre-Code UI/UX Gate: Validating routes, contrast & motion...",
+                });
+              }
+            }
+            emit({
+              type: "status",
+              message: architecturalPlan
+                ? "Orriv Builder: Executing architectural plan..."
+                : "Planning architecture & resolving media...",
+            });
             const result = await runByokLlm({
               provider: body.provider || "auto",
               apiKey,
@@ -335,6 +380,7 @@ export async function POST(req: NextRequest) {
               videoKeyframes: body.videoKeyframes || [],
               dynamicImageUrls,
               clonedSiteContext,
+              architecturalPlan,
               onChunk: (chunk) => emit({ type: "chunk", chunk }),
               prompt: (body.prompt || "").trim(),
               currentFiles: body.currentFiles || null,
@@ -441,6 +487,24 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    const isInitialBuildNonStream =
+      !body.currentFiles || Object.keys(body.currentFiles).length === 0;
+    const architecturalPlan =
+      isInitialBuildNonStream && !body.referenceImageDataUrl
+        ? await runArchitecturalPlanPass({
+            provider: body.provider || "auto",
+            apiKey,
+            model: body.model || null,
+            aesthetic: body.aesthetic || "auto",
+            buttonStyle: body.buttonStyle || "auto",
+            deviceTarget: body.deviceTarget || "desktop",
+            mediaAssets: body.mediaAssets || [],
+            themeConfig: body.themeConfig || null,
+            sitePlan: body.sitePlan || null,
+            prompt: body.prompt.trim(),
+          })
+        : "";
+
     const result = await runByokLlm({
       provider: body.provider || "auto",
       apiKey,
@@ -456,6 +520,7 @@ export async function POST(req: NextRequest) {
       videoKeyframes: body.videoKeyframes || [],
       dynamicImageUrls,
       clonedSiteContext,
+      architecturalPlan,
       prompt: body.prompt.trim(),
       currentFiles: body.currentFiles || null,
     });

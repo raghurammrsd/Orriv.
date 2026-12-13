@@ -75,7 +75,8 @@ export function buildSystemPrompt(
   referenceImageIntent?: "exact-replication" | "selective-edit" | null,
   dynamicImageUrls?: string[],
   hasVideoKeyframes?: boolean,
-  clonedSiteContext?: ClonedSiteContext | null
+  clonedSiteContext?: ClonedSiteContext | null,
+  architecturalPlan?: string | null
 ): string {
   const isEdit = currentFiles && Object.keys(currentFiles).length > 0;
   const aestheticCfg =
@@ -308,7 +309,116 @@ CONVERSATIONAL vs CODE MODE:
 // Main React component
 </file>
 
-${isEdit ? `Current Files:${compactFiles}\n\n` : ""}User Request: "${userPrompt}"`;
+${architecturalPlan ? `\nLOCKED ARCHITECTURAL & MOTION PLAN (PASSED PRE-CODE UI/UX GATE — EXECUTE THIS EXACTLY):\n${architecturalPlan}\n` : ""}${isEdit ? `Current Files:${compactFiles}\n\n` : ""}User Request: "${userPrompt}"`;
+}
+
+export function buildArchitecturalPlannerPrompt(opts: {
+  userPrompt: string;
+  compactMode?: boolean;
+  aesthetic?: AestheticId;
+  buttonStyle?: ButtonStyleId;
+  deviceTarget?: DeviceTarget;
+  mediaAssets?: { key: string; kind: "image" | "video" }[];
+  themeConfig?: ThemeConfig | null;
+  sitePlan?: SitePlanBrief | null;
+}): string {
+  const {
+    userPrompt,
+    compactMode = false,
+    aesthetic = "auto",
+    buttonStyle = "auto",
+    deviceTarget = "desktop",
+    mediaAssets = [],
+    themeConfig = null,
+    sitePlan = null,
+  } = opts;
+
+  const designSpec = orchestrateDesignSpec({
+    prompt: userPrompt,
+    themeConfig,
+    deviceTarget,
+    buttonStyle,
+    mediaAssets,
+  });
+  const compiledDesign = compileDesignSpec(designSpec);
+  const masterBrief = buildMasterDesignAndMotionBrief({
+    prompt: userPrompt,
+    themeConfig,
+    compactMode,
+  });
+  const hasExplicitTheme = Boolean(
+    themeConfig && !themeConfig.isAuto && sitePlan?.colorMode !== "ai-custom"
+  );
+
+  return `You are Orriv's Principal Design Director & Systems Architect (Pre-Code Planning Phase).
+Your job is to deeply plan the ENTIRE website BEFORE a single line of React code is written. Do NOT write TSX code yet—produce a concrete, executable architectural blueprint.
+
+${compiledDesign.promptBlock}
+${masterBrief ? `\n${masterBrief}` : ""}
+
+AVAILABLE ORRIV REACT & MOTION LIBRARY ("./components/ui" + animejs + three + react-aria-components):
+${compactMode ? COMPACT_COMPONENT_CATALOG : COMPONENT_CATALOG}
+
+USER OVERRIDES & CONSTRAINTS:
+- Target Device: ${deviceTarget}
+- Aesthetic Mode: ${aesthetic === "auto" ? "AI Decides (invent an extraordinary, domain-authentic visual direction)" : aesthetic}
+- Palette Mode: ${
+    hasExplicitTheme && themeConfig
+      ? `LOCKED BY USER (${themeConfig.name}, ${themeConfig.mode}): ${JSON.stringify(themeConfig.tokens)} — MUST preserve these exact tokens.`
+      : "AI Decides (invent an original, high-contrast hex palette with >= 4.5:1 contrast; avoid generic #2563eb SaaS blue unless requested)."
+  }
+${
+  sitePlan && !sitePlan.autoDecide
+    ? `- User Site Plan: Brand="${sitePlan.brandName || "invent"}", Header="${sitePlan.headerStyle}", Footer="${sitePlan.footerStyle}", Length="${sitePlan.pageLength}", Sections=[${sitePlan.sections.join(", ")}]`
+    : "- Full Creative Autonomy: You decide the brand name, multi-page routes, layout structure, hero composition, and interactive depth."
+}
+
+OUTPUT FORMAT (strictly concise, high-signal, no TSX code):
+1. BRAND & PALETTE: Brand name, tagline, exact hex tokens (bg, surface, primary, primaryFg, accent, text, muted, border), and font pairing (e.g. Display Sans + Editorial Italic Serif accent).
+2. MULTI-PAGE ROUTE MAP: List 4-6 dedicated pages/views synced with window.location.hash (e.g. #/ Home, #/services Services, #/work Work, #/about About, #/contact Contact) sharing one header & footer—clicking a nav link MUST switch page view, not just scroll.
+3. SECTION & MOTION CHOREOGRAPHY: For Home and each secondary page, specify the exact layout composition and exact "./components/ui" primitives (e.g. ScrollProgressBar, Reveal, StaggerGrid, NumberTicker, Marquee, InteractiveIndexRows, ParallaxSection, KineticTypography, ShaderImagePlane, Choreographed3DStage, BentoGrid, Lens, CompareSlider, or animejs timelines). NEVER use a generic pill-badge + 2-button + 3-KPI + rounded-card hero!
+4. COHESIVE PHOTOGRAPHY PLAN: List 4-6 IMAGE_SEARCH("2-4 words") queries all sharing ONE lighting/color-temperature mood matching the palette.
+5. INTERACTIVE & DATA PLAN: Specify realistic mockData items, filters, modals/drawers, and forms.
+
+User Request: "${userPrompt}"`;
+}
+
+export function validateAndPatchArchitecturalPlan(
+  rawPlan: string,
+  opts: { themeConfig?: ThemeConfig | null; sitePlan?: SitePlanBrief | null }
+): string {
+  const plan = rawPlan.trim();
+  if (!plan) return "";
+
+  const patches: string[] = [];
+  if (!/#\/|window\.location\.hash|activePage|multi-page|dedicated page/i.test(plan)) {
+    patches.push(
+      "- MULTI-PAGE ROUTING GATE: Implement real hash-synced multi-page views (#/, #/services, #/work, #/about, #/contact) sharing the header/footer so clicking navbar links switches views."
+    );
+  }
+  if (!/ScrollProgressBar|Reveal|StaggerGrid|NumberTicker|Marquee|ParallaxSection|InteractiveIndexRows|Choreographed3DStage|anime/i.test(plan)) {
+    patches.push(
+      "- MOTION GATE: Include <ScrollProgressBar />, wrap sections in <Reveal>, and compose at least 4 distinct motion/UI primitives from \"./components/ui\" (e.g. StaggerGrid, NumberTicker, Marquee, InteractiveIndexRows, ParallaxSection, KineticTypography)."
+    );
+  }
+  if (opts.themeConfig && !opts.themeConfig.isAuto && opts.sitePlan?.colorMode !== "ai-custom") {
+    patches.push(
+      `- COLOR STUDIO LOCK GATE: Strictly use the user's selected palette "${opts.themeConfig.name}" (${JSON.stringify(opts.themeConfig.tokens)}) via CSS variables.`
+    );
+  } else if (!/#[0-9a-f]{3,6}/i.test(plan)) {
+    patches.push(
+      "- PALETTE GATE: Emit <theme>{...}</theme> with original brand-authentic hex tokens (>= 4.5:1 contrast) and consume var(--bg), var(--surface), var(--primary), var(--text), var(--border)."
+    );
+  }
+  if (!/IMAGE_SEARCH/i.test(plan)) {
+    patches.push(
+      "- MEDIA COHESION GATE: Use palette-matched 2-4 word IMAGE_SEARCH(\"...\") queries with one consistent lighting mood across all sections."
+    );
+  }
+
+  return patches.length > 0
+    ? `${plan}\n\n[PRE-CODE UI/UX GATE ENFORCEMENTS]\n${patches.join("\n")}`
+    : plan;
 }
 
 export function normalizeFiles(files: GeneratedFiles): GeneratedFiles {

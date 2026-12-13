@@ -9,8 +9,10 @@ import type {
 } from "./types";
 import type { DeviceTarget } from "./blueprints";
 import {
+  buildArchitecturalPlannerPrompt,
   buildSystemPrompt,
   parseLlmResponse,
+  validateAndPatchArchitecturalPlan,
   type LlmResponse,
 } from "./prompts";
 import { generateDesignBlueprint } from "./designIntelligence";
@@ -213,6 +215,151 @@ export async function runVisionCritique(params: {
   return res.text || "No visual critique returned.";
 }
 
+export async function runArchitecturalPlanPass(params: {
+  provider?: LlmProvider | "auto";
+  apiKey?: string | null;
+  model?: string | null;
+  aesthetic?: AestheticId;
+  buttonStyle?: ButtonStyleId;
+  deviceTarget?: DeviceTarget;
+  mediaAssets?: { key: string; kind: "image" | "video" }[];
+  themeConfig?: ThemeConfig | null;
+  sitePlan?: SitePlanBrief | null;
+  prompt: string;
+}): Promise<string> {
+  const trimmed = params.prompt.trim();
+  // Skip pre-code planning for trivial conversational greetings/questions
+  if (
+    trimmed.length < 12 &&
+    /^(hi|hello|hey|yo|sup|thanks|thank you|ok|okay|yes|no|test)\b/i.test(trimmed)
+  ) {
+    return "";
+  }
+
+  const key = params.apiKey?.trim() || process.env.GEMINI_API_KEY?.trim() || "";
+  if (!key) return "";
+
+  const provider: LlmProvider =
+    !params.provider || params.provider === "auto"
+      ? detectProviderFromKey(key)
+      : params.provider;
+  const compactMode = shouldUseCompactContext(provider, params.model);
+  const plannerPrompt = buildArchitecturalPlannerPrompt({
+    userPrompt: trimmed,
+    compactMode,
+    aesthetic: params.aesthetic || "auto",
+    buttonStyle: params.buttonStyle || "auto",
+    deviceTarget: params.deviceTarget || "desktop",
+    mediaAssets: params.mediaAssets || [],
+    themeConfig: params.themeConfig || null,
+    sitePlan: params.sitePlan || null,
+  });
+
+  try {
+    let rawPlan = "";
+    if (provider === "gemini") {
+      const ai = new GoogleGenAI({ apiKey: key });
+      const models = selectModelsForProviderTask("gemini", "initial-build", params.model);
+      for (const m of models.slice(0, 2)) {
+        try {
+          const res = await ai.models.generateContent({
+            model: m,
+            contents: [{ role: "user", parts: [{ text: plannerPrompt }] }],
+            config: { temperature: 0.7, maxOutputTokens: 2048 },
+          });
+          if (res.text?.trim()) {
+            rawPlan = res.text.trim();
+            break;
+          }
+        } catch {
+          continue;
+        }
+      }
+    } else if (provider === "openai" || provider === "groq" || provider === "openrouter") {
+      const baseUrl =
+        provider === "groq"
+          ? "https://api.groq.com/openai/v1/chat/completions"
+          : provider === "openrouter"
+            ? "https://openrouter.ai/api/v1/chat/completions"
+            : "https://api.openai.com/v1/chat/completions";
+      const models = selectModelsForProviderTask(provider, "initial-build", params.model);
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${key}`,
+      };
+      if (provider === "openrouter") {
+        headers["HTTP-Referer"] = "https://orriv.msriraghuram.workers.dev";
+        headers["X-Title"] = "Orriv";
+      }
+      for (const m of models.slice(0, 2)) {
+        try {
+          const r = await fetch(baseUrl, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              model: m,
+              temperature: 0.7,
+              max_tokens: 2048,
+              messages: [{ role: "user", content: plannerPrompt }],
+            }),
+            signal: AbortSignal.timeout(22000),
+          });
+          if (!r.ok) continue;
+          const j = (await r.json()) as {
+            choices?: { message?: { content?: string } }[];
+          };
+          const txt = j.choices?.[0]?.message?.content?.trim();
+          if (txt) {
+            rawPlan = txt;
+            break;
+          }
+        } catch {
+          continue;
+        }
+      }
+    } else if (provider === "anthropic") {
+      const models = selectModelsForProviderTask("anthropic", "initial-build", params.model);
+      for (const m of models.slice(0, 2)) {
+        try {
+          const r = await fetch("https://api.anthropic.com/v1/messages", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-api-key": key,
+              "anthropic-version": "2023-06-01",
+            },
+            body: JSON.stringify({
+              model: m,
+              max_tokens: 2048,
+              temperature: 0.7,
+              messages: [{ role: "user", content: plannerPrompt }],
+            }),
+            signal: AbortSignal.timeout(22000),
+          });
+          if (!r.ok) continue;
+          const j = (await r.json()) as {
+            content?: { type: string; text?: string }[];
+          };
+          const txt = j.content?.find((c) => c.type === "text")?.text?.trim();
+          if (txt) {
+            rawPlan = txt;
+            break;
+          }
+        } catch {
+          continue;
+        }
+      }
+    }
+
+    return validateAndPatchArchitecturalPlan(rawPlan, {
+      themeConfig: params.themeConfig || null,
+      sitePlan: params.sitePlan || null,
+    });
+  } catch {
+    return "";
+  }
+}
+
 export async function runByokLlm(params: {
   provider?: LlmProvider | "auto";
   apiKey?: string | null;
@@ -228,6 +375,7 @@ export async function runByokLlm(params: {
   videoKeyframes?: string[];
   dynamicImageUrls?: string[];
   clonedSiteContext?: ClonedSiteContext | null;
+  architecturalPlan?: string | null;
   onChunk?: (chunk: string) => void;
   prompt: string;
   currentFiles: GeneratedFiles | null;
@@ -283,7 +431,8 @@ export async function runByokLlm(params: {
     referenceImageIntent,
     params.dynamicImageUrls,
     keyframes.length > 0,
-    params.clonedSiteContext
+    params.clonedSiteContext,
+    params.architecturalPlan
   );
 
   if (!key) {

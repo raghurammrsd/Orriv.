@@ -497,16 +497,26 @@ export async function resolveImageSearchCallsInFiles(
   };
 
   const resolvedMap = new Map<string, string>();
+  const usedUrls = new Set<string>();
   const queryList = [...queries].slice(0, 10);
   const extraPool: string[] = [];
   for (let i = 0; i < queryList.length; i += 2) {
-    await Promise.all(
-      queryList.slice(i, i + 2).map(async (q) => {
-        const urls = await resolveTopicImages(q, 3, resolverKeys);
-        if (urls[0]) resolvedMap.set(q, urls[0]);
-        for (const u of urls.slice(1)) extraPool.push(u);
-      })
+    const batch = await Promise.all(
+      queryList.slice(i, i + 2).map(async (q) => ({
+        q,
+        urls: await resolveTopicImages(q, 4, resolverKeys),
+      }))
     );
+    for (const { q, urls } of batch) {
+      const unique = urls.find((u) => !usedUrls.has(u)) || urls[0];
+      if (unique) {
+        resolvedMap.set(q, unique);
+        usedUrls.add(unique);
+      }
+      for (const u of urls) {
+        if (u !== unique) extraPool.push(u);
+      }
+    }
   }
 
   let fallbackPool = Array.from(new Set([...resolvedMap.values(), ...extraPool]));
