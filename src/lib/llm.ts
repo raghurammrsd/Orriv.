@@ -555,6 +555,14 @@ export async function runByokLlm(params: {
         }
       }
     }
+    if (lastErr) {
+      const m = lastErr instanceof Error ? lastErr.message : String(lastErr);
+      if (/\b(402|429)\b|insufficient_quota|exceeded.*quota|credit.*low|RESOURCE_EXHAUSTED|billing/i.test(m)) {
+        throw new Error(
+          `Your ${provider.toUpperCase()} API key is out of credits or reached its quota limit. Please top up billing, switch provider/model, or paste another API key in AI Settings.`
+        );
+      }
+    }
     throw lastErr;
   }
 

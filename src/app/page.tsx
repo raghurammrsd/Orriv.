@@ -1256,7 +1256,14 @@ export default function StudioPage() {
       };
       setMessages((prev) => [...prev, assistantMsg]);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Something went wrong.");
+      const rawMsg = err instanceof Error ? err.message : "Something went wrong.";
+      if (/\b(402|429)\b|insufficient_quota|exceeded.*quota|credit.*low|RESOURCE_EXHAUSTED|billing/i.test(rawMsg)) {
+        setErrorMsg(
+          `Your ${provider.toUpperCase()} API key is out of credits or reached its quota limit. Please top up billing, switch provider/model, or paste another API key in AI Settings.`
+        );
+      } else {
+        setErrorMsg(rawMsg);
+      }
     } finally {
       setIsGenerating(false);
     }
@@ -2117,11 +2124,29 @@ export default function StudioPage() {
 
   return (
     <div className={`relative bg-[#e9eef7] text-slate-950 flex flex-col overflow-x-hidden ${activeScreen === "dashboard" ? "min-h-screen" : "min-h-screen lg:h-screen lg:overflow-hidden"}`}>
-      {/* Animated Colorful Ambient Aurora Background */}
+      {/* Soft Ambient Aurora Background (GPU-free radial gradients) */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden z-0">
-        <div className="absolute -top-36 -left-24 w-[620px] h-[620px] rounded-full bg-gradient-to-br from-indigo-600/38 via-blue-500/32 to-cyan-400/32 blur-3xl animate-aurora-1" />
-        <div className="absolute top-1/4 -right-24 w-[600px] h-[600px] rounded-full bg-gradient-to-tr from-purple-600/32 via-rose-500/30 to-amber-400/28 blur-3xl animate-aurora-2" />
-        <div className="absolute -bottom-36 left-1/3 w-[560px] h-[560px] rounded-full bg-gradient-to-tr from-teal-500/32 via-emerald-400/26 to-indigo-600/32 blur-3xl animate-aurora-3" />
+        <div
+          className="absolute -top-36 -left-24 w-[620px] h-[620px] rounded-full"
+          style={{
+            background:
+              "radial-gradient(circle, rgba(79,70,229,0.22) 0%, rgba(56,189,248,0.12) 45%, transparent 72%)",
+          }}
+        />
+        <div
+          className="absolute top-1/4 -right-24 w-[600px] h-[600px] rounded-full"
+          style={{
+            background:
+              "radial-gradient(circle, rgba(147,51,234,0.18) 0%, rgba(244,63,94,0.12) 45%, transparent 72%)",
+          }}
+        />
+        <div
+          className="absolute -bottom-36 left-1/3 w-[560px] h-[560px] rounded-full"
+          style={{
+            background:
+              "radial-gradient(circle, rgba(20,184,166,0.18) 0%, rgba(79,70,229,0.10) 45%, transparent 72%)",
+          }}
+        />
         <div
           className="absolute inset-0 opacity-60"
           style={{
@@ -4073,15 +4098,41 @@ export default function StudioPage() {
                 }}
                 className="pointer-events-none absolute inset-0"
               />
-              <div className="pointer-events-none absolute -top-20 -left-20 w-[440px] h-[440px] rounded-full bg-gradient-to-br from-blue-500/35 via-indigo-500/25 to-cyan-400/30 blur-3xl animate-aurora-1" />
-              <div className="pointer-events-none absolute -bottom-20 -right-20 w-[440px] h-[440px] rounded-full bg-gradient-to-tr from-fuchsia-500/30 via-rose-400/25 to-amber-300/30 blur-3xl animate-aurora-2" />
-              <div className="pointer-events-none absolute top-1/3 left-1/2 -translate-x-1/2 w-[360px] h-[360px] rounded-full bg-gradient-to-r from-emerald-400/25 via-teal-300/20 to-sky-400/25 blur-3xl animate-aurora-3" />
+              <div
+                className="pointer-events-none absolute -top-20 -left-20 w-[440px] h-[440px] rounded-full"
+                style={{
+                  background:
+                    "radial-gradient(circle, rgba(59,130,246,0.20) 0%, rgba(99,102,241,0.12) 45%, transparent 72%)",
+                }}
+              />
+              <div
+                className="pointer-events-none absolute -bottom-20 -right-20 w-[440px] h-[440px] rounded-full"
+                style={{
+                  background:
+                    "radial-gradient(circle, rgba(217,70,239,0.18) 0%, rgba(251,191,36,0.12) 45%, transparent 72%)",
+                }}
+              />
+              <div
+                className="pointer-events-none absolute top-1/3 left-1/2 -translate-x-1/2 w-[360px] h-[360px] rounded-full"
+                style={{
+                  background:
+                    "radial-gradient(circle, rgba(52,211,153,0.16) 0%, rgba(56,189,248,0.10) 45%, transparent 72%)",
+                }}
+              />
 
-              {/* Animated Orbital UI Stage */}
+              {/* Orbital UI Stage */}
               <div className="relative z-10 max-w-lg w-full space-y-6">
                 <div className="relative mx-auto w-64 h-44 flex items-center justify-center">
-                  <div className="absolute inset-2 rounded-full border border-dashed border-indigo-300/80 animate-[spin_18s_linear_infinite]" />
-                  <div className="absolute inset-6 rounded-full border border-slate-300/70 animate-[spin_12s_linear_infinite_reverse]" />
+                  <div
+                    className={`absolute inset-2 rounded-full border border-dashed border-indigo-300/80 ${
+                      isGenerating ? "animate-[spin_18s_linear_infinite]" : ""
+                    }`}
+                  />
+                  <div
+                    className={`absolute inset-6 rounded-full border border-slate-300/70 ${
+                      isGenerating ? "animate-[spin_12s_linear_infinite_reverse]" : ""
+                    }`}
+                  />
                   <div className="relative w-52 rounded-2xl border border-slate-200/90 bg-white/90 backdrop-blur-xl p-4 shadow-xl shadow-slate-900/5 space-y-3 text-left transition-transform duration-500 hover:-translate-y-1">
                     <div className="flex items-center justify-between">
                       <div className="flex gap-1">
