@@ -674,6 +674,37 @@ export async function runClientDirectPipeline(
     }
   }
 
+  // If AI omitted <theme> on an initial build, synthesize themePatch from the locked Architectural Plan hex tokens
+  if (isInitial && !parsed.themePatch && architecturalPlan) {
+    const grabHex = (tokenName: string) =>
+      architecturalPlan.match(
+        new RegExp(`\\b${tokenName}\\b[^#\\n]{0,20}(#[0-9a-fA-F]{6})`, "i")
+      )?.[1];
+    const bg = grabHex("bg");
+    const primary = grabHex("primary");
+    if (bg || primary) {
+      const isDark = bg
+        ? parseInt(bg.slice(1, 3), 16) * 0.299 +
+            parseInt(bg.slice(3, 5), 16) * 0.587 +
+            parseInt(bg.slice(5, 7), 16) * 0.114 <
+          128
+        : false;
+      parsed.themePatch = {
+        mode: isDark ? "dark" : "light",
+        tokens: {
+          ...(bg ? { bg } : {}),
+          ...(grabHex("surface") ? { surface: grabHex("surface") } : {}),
+          ...(primary ? { primary } : {}),
+          ...(grabHex("primaryFg") ? { primaryFg: grabHex("primaryFg") } : {}),
+          ...(grabHex("accent") ? { accent: grabHex("accent") } : {}),
+          ...(grabHex("text") ? { text: grabHex("text") } : {}),
+          ...(grabHex("muted") ? { muted: grabHex("muted") } : {}),
+          ...(grabHex("border") ? { border: grabHex("border") } : {}),
+        },
+      };
+    }
+  }
+
   params.onStatus("Orriv Media Engine: Resolving palette-matched photography...");
   await yieldToMain();
   files = await resolveImageSearchCallsInFiles(files, trimmedPrompt, {

@@ -1314,7 +1314,17 @@ export const DEFAULT_AUTO_THEME: ThemeConfig = {
   name: "Auto (AI Picks)",
   mode: "light",
   isAuto: true,
-  tokens: CURATED_PALETTES[0].tokens,
+  tokens: {
+    ...CURATED_PALETTES[0].tokens,
+    primary: "#18181B",
+    primaryFg: "#FAFAFA",
+    primaryHover: "#27272A",
+    accent: "#71717A",
+    accentFg: "#FAFAFA",
+    focusRing: "#18181B",
+    gradientFrom: "#18181B",
+    gradientTo: "#3F3F46",
+  },
   lockedRoles: {},
   gradientAngle: 135,
 };

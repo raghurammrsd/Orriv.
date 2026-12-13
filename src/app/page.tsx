@@ -308,6 +308,11 @@ export default function StudioPage() {
     }[]
   >([]);
   const [activeProjectId, setActiveProjectId] = useState<string>("proj-default");
+  const activeProjectIdRef = useRef<string>("proj-default");
+  useEffect(() => {
+    activeProjectIdRef.current = activeProjectId;
+  }, [activeProjectId]);
+  const [generatingProjectId, setGeneratingProjectId] = useState<string | null>(null);
   const [visualEditMode, setVisualEditMode] = useState(false);
   const [selectedVisualElement, setSelectedVisualElement] =
     useState<VisualElementInfo | null>(null);
@@ -909,7 +914,9 @@ export default function StudioPage() {
       };
       setMessages((prev) => [...prev, userMsg]);
     }
+    const targetProjectId = activeProjectId;
     setIsGenerating(true);
+    setGeneratingProjectId(targetProjectId);
 
     try {
       let data: {
@@ -1323,11 +1330,6 @@ export default function StudioPage() {
         createdAt: Date.now(),
       };
 
-      const nextVersions = [...versions, nextVersion];
-      setVersions(nextVersions);
-      setActiveVersionIdx(nextVersions.length - 1);
-      setSandboxError(null);
-
       const assistantMsg: ChatMessage = {
         id: `a-${Date.now()}`,
         role: "assistant",
@@ -1336,18 +1338,44 @@ export default function StudioPage() {
         architecturalPlan: (data as { architecturalPlan?: string }).architecturalPlan,
         timestamp: Date.now(),
       };
+
+      if (activeProjectIdRef.current !== targetProjectId) {
+        setSavedProjects((prev) =>
+          prev.map((p) => {
+            if (p.id !== targetProjectId) return p;
+            const nextVers = [...p.versions, nextVersion];
+            return {
+              ...p,
+              updatedAt: Date.now(),
+              messages: [...p.messages, assistantMsg],
+              versions: nextVers,
+              activeVersionIdx: nextVers.length - 1,
+              themeConfig: nextTheme,
+            };
+          })
+        );
+        return;
+      }
+
+      const nextVersions = [...versions, nextVersion];
+      setVersions(nextVersions);
+      setActiveVersionIdx(nextVersions.length - 1);
+      setSandboxError(null);
       setMessages((prev) => [...prev, assistantMsg]);
     } catch (err) {
-      const rawMsg = err instanceof Error ? err.message : "Something went wrong.";
-      if (/\b(402|429)\b|insufficient_quota|exceeded.*quota|credit.*low|RESOURCE_EXHAUSTED|billing/i.test(rawMsg)) {
-        setErrorMsg(
-          `Your ${provider.toUpperCase()} API key is out of credits or reached its quota limit. Please top up billing, switch provider/model, or paste another API key in AI Settings.`
-        );
-      } else {
-        setErrorMsg(rawMsg);
+      if (activeProjectIdRef.current === targetProjectId) {
+        const rawMsg = err instanceof Error ? err.message : "Something went wrong.";
+        if (/\b(402|429)\b|insufficient_quota|exceeded.*quota|credit.*low|RESOURCE_EXHAUSTED|billing/i.test(rawMsg)) {
+          setErrorMsg(
+            `Your ${provider.toUpperCase()} API key is out of credits or reached its quota limit. Please top up billing, switch provider/model, or paste another API key in AI Settings.`
+          );
+        } else {
+          setErrorMsg(rawMsg);
+        }
       }
     } finally {
       setIsGenerating(false);
+      setGeneratingProjectId(null);
     }
   };
 
@@ -3419,7 +3447,7 @@ export default function StudioPage() {
               </div>
             )}
 
-            {isGenerating && (
+            {isGenerating && generatingProjectId === activeProjectId && (
               <div className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2 shadow-xs">
                 <div className="flex items-center justify-between text-[11px] font-semibold text-slate-800">
                   <span className="flex items-center gap-1.5 truncate">
@@ -4263,7 +4291,7 @@ export default function StudioPage() {
                 </div>
 
                 <div className="space-y-2">
-                  {isGenerating ? (
+                  {isGenerating && generatingProjectId === activeProjectId ? (
                     <>
                       <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-[11px] font-semibold text-indigo-700">
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
