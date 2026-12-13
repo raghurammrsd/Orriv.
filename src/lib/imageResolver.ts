@@ -233,6 +233,14 @@ async function searchWikimediaFallback(
         const title = p.title || "";
         if (!/^image\/(jpeg|jpg|png|webp)$/i.test(mime)) return false;
         if (/\b(diagram|chart|map|logo|icon|flag|coat_of_arms)\b/i.test(title)) return false;
+        if (
+          !/\b(animal|wildlife|pet|dog|cat|bird|monkey|zoo|safari|nature|fauna)\b/i.test(query) &&
+          /\b(monkey|langur|macaque|baboon|gorilla|chimp|orangutan|lemur|wildlife|mammal|bird|duck|owl|eagle|insect|spider|reptile|frog|fish|shark|whale|horse|cow|sheep|goat|deer|bear|wolf|fox|lion|tiger|elephant|zoo|fauna)\b/i.test(
+            title
+          )
+        ) {
+          return false;
+        }
         return true;
       })
       .map((p) => ({
@@ -373,6 +381,16 @@ export async function resolveTopicImages(
     "modern",
     "custom",
     "bespoke",
+    "portrait",
+    "minimalist",
+    "editorial",
+    "creative",
+    "interior",
+    "person",
+    "background",
+    "hero",
+    "banner",
+    "showcase",
   ]);
   if (words.length >= 1) {
     const lastWord = words[words.length - 1].toLowerCase();
@@ -388,13 +406,19 @@ export async function resolveTopicImages(
   );
 
   const wantsPerson =
-    /\b(portrait|person|people|woman|women|man|men|face|headshot|team|chef|founder|doctor|barista|client|driver|model)\b/i.test(
+    /\b(portrait|person|people|woman|women|man|men|face|headshot|team|chef|founder|doctor|barista|client|driver|model|developer|designer|architect)\b/i.test(
+      query
+    );
+  const wantsAnimal =
+    /\b(animal|animals|wildlife|pet|pets|dog|cat|bird|monkey|zoo|safari|fauna)\b/i.test(
       query
     );
   const archivalNoiseRe =
     /\b(postcard|archive|steamship|engraving|drawing|sketch|diagram|chart|map|second\s*life|secondlife|avatar|virtual\s*world|sims|3d\s*render|doll|mannequin|18\d\d|19[0-5]\d)\b/i;
   const personNoiseRe =
     /\b(portrait\s+of|mrs\.|mr\.|miss\s+|lady\s+|selfie|woman|female|girl)\b/i;
+  const animalNoiseRe =
+    /\b(monkey|langur|macaque|baboon|gorilla|chimp|orangutan|lemur|wildlife|mammal|rodent|squirrel|bird|duck|owl|eagle|insect|beetle|spider|butterfly|reptile|lizard|frog|toad|fish|shark|whale|horse|donkey|cow|bull|sheep|goat|pig|deer|elk|bear|wolf|fox|lion|tiger|leopard|elephant|giraffe|zebra|zoo|fauna)\b/i;
 
   const meaningfulTerms = words
     .map((w) => w.toLowerCase())
@@ -428,6 +452,7 @@ export async function resolveTopicImages(
           const tagStr = (item.tags || []).map((t) => t.name || "").join(" ");
           const meta = `${title} ${tagStr} ${item.url || ""}`;
           if (archivalNoiseRe.test(meta)) return false;
+          if (!wantsAnimal && animalNoiseRe.test(meta)) return false;
           if (!wantsPerson && personNoiseRe.test(meta)) return false;
           return true;
         })
@@ -438,8 +463,12 @@ export async function resolveTopicImages(
             0
           );
           const moodScore = scoreMoodMeta(metaLower, mood);
+          const preferredUrl =
+            item.thumbnail && /^https:\/\//i.test(item.thumbnail)
+              ? item.thumbnail
+              : item.url || item.thumbnail || "";
           return {
-            url: item.url || item.thumbnail || "",
+            url: preferredUrl,
             hits,
             moodScore,
             width: item.width || 0,

@@ -497,7 +497,7 @@ export async function runClientDirectPipeline(
       lastErr = err;
       const msg = err instanceof Error ? err.message : String(err);
       if (/404|not found|unsupported/i.test(msg)) continue;
-      if (/429|503|UNAVAILABLE|RESOURCE_EXHAUSTED/i.test(msg)) {
+      if (/429|500|502|503|504|524|UNAVAILABLE|RESOURCE_EXHAUSTED|DEADLINE_EXCEEDED|timed out/i.test(msg)) {
         await new Promise((r) => setTimeout(r, 900));
         continue;
       }
@@ -548,6 +548,7 @@ export async function runClientDirectPipeline(
         model: usedModel,
         prompt: repairPrompt,
         temperature: 0.2,
+        onChunk: () => {},
       });
       const repairParsed = parseLlmResponse(repairRaw, fullProject);
       files = healFilesClient({ ...files, ...repairParsed.files });
@@ -567,10 +568,15 @@ export async function runClientDirectPipeline(
         combined
       );
     const navMatch = appCode.match(/links\s*=\s*\{\[([\s\S]*?)\]\}/);
-    const hasManyNav = (navMatch?.[1]?.match(/label\s*:/g)?.length || 0) >= 3;
-    const missingRoutes =
-      hasManyNav &&
-      !/window\.location\.hash|activePage|currentPage|activeView|route/i.test(combined);
+    const customNavItems =
+      appCode.match(/<(?:a|button)\b[^>]*>[^<]{1,24}<\/(?:a|button)>/gi)?.length || 0;
+    const hasManyNav =
+      (navMatch?.[1]?.match(/label\s*:/g)?.length || 0) >= 3 || customNavItems >= 3;
+    const hasConditionalPages =
+      /(?:activePage|currentPage|activeView|route|page)\s*===|switch\s*\(\s*(?:activePage|currentPage|activeView|route|page)\s*\)/i.test(
+        combined
+      );
+    const missingRoutes = hasManyNav && !hasConditionalPages;
 
     if (!appCode || appLines < 60 || usesGenericHero || missingMotion || missingRoutes) {
       params.onStatus("Post-Code UI/UX Gate: Auditing routing, motion & accessibility...");
@@ -596,6 +602,7 @@ export async function runClientDirectPipeline(
           model: usedModel,
           prompt: gatePrompt,
           temperature: 0.4,
+          onChunk: () => {},
         });
         const gateParsed = parseLlmResponse(gateRaw, files);
         const merged = healFilesClient({ ...files, ...gateParsed.files });

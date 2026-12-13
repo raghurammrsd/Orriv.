@@ -127,13 +127,15 @@ async function applyQualityParityPass(params: {
       combinedSource
     );
   const navLinkMatches = appCode.match(/links\s*=\s*\{\[([\s\S]*?)\]\}/);
+  const customNavItems =
+    appCode.match(/<(?:a|button)\b[^>]*>[^<]{1,24}<\/(?:a|button)>/gi)?.length || 0;
   const hasManyNavLinks =
-    (navLinkMatches?.[1]?.match(/label\s*:/g)?.length || 0) >= 3;
-  const missingMultiPageRouting =
-    hasManyNavLinks &&
-    !/window\.location\.hash|activePage|currentPage|activeView|route/i.test(
+    (navLinkMatches?.[1]?.match(/label\s*:/g)?.length || 0) >= 3 || customNavItems >= 3;
+  const hasConditionalPages =
+    /(?:activePage|currentPage|activeView|route|page)\s*===|switch\s*\(\s*(?:activePage|currentPage|activeView|route|page)\s*\)/i.test(
       combinedSource
     );
+  const missingMultiPageRouting = hasManyNavLinks && !hasConditionalPages;
   const needsUpgrade =
     !appCode ||
     appLines < 65 ||

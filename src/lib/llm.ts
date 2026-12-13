@@ -531,6 +531,9 @@ export async function runByokLlm(params: {
           const msg = err instanceof Error ? err.message : String(err);
           const transient =
             msg.includes("503") ||
+            msg.includes("502") ||
+            msg.includes("504") ||
+            msg.includes("524") ||
             msg.includes("429") ||
             msg.includes("UNAVAILABLE") ||
             msg.includes("RESOURCE_EXHAUSTED");
