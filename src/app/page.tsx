@@ -922,7 +922,8 @@ export default function StudioPage() {
     textOverride?: string,
     themeOverride?: ThemeConfig,
     sitePlanOverride?: SitePlanBrief,
-    projectNameOverride?: string
+    projectNameOverride?: string,
+    projectIdOverride?: string
   ) => {
     const text = (textOverride ?? prompt).trim();
     if (!text || isGenerating) return;
@@ -1031,7 +1032,7 @@ export default function StudioPage() {
       };
       setMessages((prev) => [...prev, userMsg]);
     }
-    const targetProjectId = activeProjectId;
+    const targetProjectId = projectIdOverride || activeProjectIdRef.current || activeProjectId;
     const abortController = new AbortController();
     abortControllerRef.current = abortController;
     setIsGenerating(true);
@@ -1056,7 +1057,9 @@ export default function StudioPage() {
         kind: m.kind,
       }));
 
-      const startFreshSite = Boolean(currentFiles && isNewWebsitePrompt(text) && !activeResumeCheckpoint);
+      const startFreshSite = Boolean(
+        projectIdOverride || (currentFiles && isNewWebsitePrompt(text) && !activeResumeCheckpoint)
+      );
       const effectiveCurrentFiles = activeResumeCheckpoint
         ? {
             ...(currentFiles || {}),
@@ -4776,12 +4779,14 @@ export default function StudioPage() {
               e.preventDefault();
               const chosen = modalProjectNameInput.trim();
               const promptToRun = pendingProjectStart.prompt;
-              setActiveProjectId(`proj-${Date.now()}`);
+              const newProjId = `proj-${Date.now()}`;
+              activeProjectIdRef.current = newProjId;
+              setActiveProjectId(newProjId);
               handleResetProject(true);
               if (chosen) setProjectName(chosen);
               setPendingProjectStart(null);
               if (promptToRun) {
-                void sendPrompt(promptToRun, undefined, undefined, chosen);
+                void sendPrompt(promptToRun, undefined, undefined, chosen, newProjId);
               } else {
                 setActiveScreen("builder");
               }
@@ -4821,11 +4826,13 @@ export default function StudioPage() {
                 type="button"
                 onClick={() => {
                   const promptToRun = pendingProjectStart.prompt;
-                  setActiveProjectId(`proj-${Date.now()}`);
+                  const newProjId = `proj-${Date.now()}`;
+                  activeProjectIdRef.current = newProjId;
+                  setActiveProjectId(newProjId);
                   handleResetProject(true);
                   setPendingProjectStart(null);
                   if (promptToRun) {
-                    void sendPrompt(promptToRun);
+                    void sendPrompt(promptToRun, undefined, undefined, undefined, newProjId);
                   } else {
                     setActiveScreen("builder");
                   }
