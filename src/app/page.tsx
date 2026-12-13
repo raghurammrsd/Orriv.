@@ -3893,42 +3893,6 @@ export default function StudioPage() {
           {/* Live Preview, Code, Quality Inspector OR Pre-Generation Color Studio */}
           {currentFiles && viewMode === "quality" ? (
             <div className="space-y-3 flex-1 min-h-0 overflow-y-auto pr-1">
-              {domAudit &&
-                (domAudit.hasHorizontalOverflow ||
-                  domAudit.brokenImages > 0 ||
-                  domAudit.unlabeledIconButtons > 0 ||
-                  (qualityReport && qualityReport.overallScore < 80)) && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 rounded-xl bg-rose-50 border border-rose-200">
-                    <div className="text-xs font-medium text-rose-900">
-                      Detected live UI/quality issues (
-                      {[
-                        domAudit.hasHorizontalOverflow ? "horizontal overflow" : null,
-                        domAudit.brokenImages > 0 ? `${domAudit.brokenImages} broken image(s)` : null,
-                        domAudit.unlabeledIconButtons > 0 ? `${domAudit.unlabeledIconButtons} unlabeled icon(s)` : null,
-                      ]
-                        .filter(Boolean)
-                        .join(", ") || "low score"}
-                      )
-                    </div>
-                    <button
-                      type="button"
-                      disabled={isGenerating}
-                      onClick={() => {
-                        if (isGenerating) return;
-                        const issues: string[] = [];
-                        if (domAudit.hasHorizontalOverflow) issues.push(`horizontal overflow (${domAudit.scrollWidth}px > ${domAudit.viewportWidth}px)`);
-                        if (domAudit.brokenImages > 0) issues.push(`${domAudit.brokenImages} broken image(s)`);
-                        if (domAudit.unlabeledIconButtons > 0) issues.push(`${domAudit.unlabeledIconButtons} unlabeled icon button(s)`);
-                        void sendPrompt(
-                          `Fix these live responsive/UI audit issues without removing features: ${issues.join(", ") || "improve overall UI quality & contrast"}. Ensure zero horizontal overflow at 390px mobile, wrap wide tables in overflow-x-auto, use real IMAGE_SEARCH("2-3 words") photos, and add aria-label on icon buttons.`
-                        );
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
-                    >
-                      <Wrench className="w-3.5 h-3.5" /> Fix UI Issues
-                    </button>
-                  </div>
-                )}
               <QualityInspector
               report={qualityReport}
               status={qualityStatus}
