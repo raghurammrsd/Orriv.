@@ -102,9 +102,11 @@ async function callProviderDirect(opts: {
   maxTokens?: number;
   referenceImageDataUrl?: string | null;
   onChunk?: (accumulatedText: string) => void;
+  signal?: AbortSignal;
 }): Promise<string> {
-  const { provider, apiKey, model, prompt, temperature, maxTokens, referenceImageDataUrl, onChunk } =
+  const { provider, apiKey, model, prompt, temperature, maxTokens, referenceImageDataUrl, onChunk, signal } =
     opts;
+  if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
 
   if (provider === "gemini") {
     const refMatch = referenceImageDataUrl?.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
@@ -129,7 +131,11 @@ async function callProviderDirect(opts: {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(bodyPayload),
-        signal: AbortSignal.timeout(300000),
+        signal: signal
+          ? typeof AbortSignal !== "undefined" && "any" in AbortSignal
+            ? AbortSignal.any([signal, AbortSignal.timeout(300000)])
+            : signal
+          : AbortSignal.timeout(300000),
       });
       if (!r.ok || !r.body) {
         const errJson = (await r.json().catch(() => ({}))) as { error?: { message?: string } };
@@ -187,6 +193,7 @@ async function callProviderDirect(opts: {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(bodyPayload),
+      signal,
     });
     const j = (await r.json()) as {
       candidates?: { content?: { parts?: { text?: string }[] } }[];
@@ -223,6 +230,7 @@ async function callProviderDirect(opts: {
     const r = await fetch(endpoint, {
       method: "POST",
       headers,
+      signal,
       body: JSON.stringify({
         model,
         temperature,
@@ -285,6 +293,7 @@ async function callProviderDirect(opts: {
       : prompt;
     const r = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
+      signal,
       headers: {
         "Content-Type": "application/json",
         "x-api-key": apiKey,
@@ -332,6 +341,8 @@ export interface ClientPipelineParams {
   onStatus: (msg: string) => void;
   onPlan?: (plan: string) => void;
   onStreamProgress?: (accumulatedRaw: string) => void;
+  signal?: AbortSignal;
+  designMd?: string | null;
 }
 
 export async function runClientDirectPipeline(
@@ -423,9 +434,11 @@ export async function runClientDirectPipeline(
       themeConfig: params.themeConfig || null,
       sitePlan: params.sitePlan || null,
       conversationHistory: params.conversationHistory,
+      designMd: params.designMd || null,
     });
     const planModels = selectModelsForProviderTask(provider, "initial-build", params.model);
     for (const m of planModels.slice(0, 2)) {
+      if (params.signal?.aborted) throw new DOMException("Aborted", "AbortError");
       try {
         const rawPlan = await callProviderDirect({
           provider,
@@ -433,6 +446,7 @@ export async function runClientDirectPipeline(
           model: m,
           prompt: plannerPrompt,
           temperature: 0.7,
+          signal: params.signal,
           maxTokens: 2048,
         });
         if (rawPlan.trim()) {
@@ -487,7 +501,8 @@ export async function runClientDirectPipeline(
     keyframes.length > 0,
     null,
     architecturalPlan || null,
-    params.conversationHistory
+    params.conversationHistory,
+    params.designMd || null
   );
 
   const isAutoFix = /^Fix ONLY this/i.test(trimmedPrompt);
@@ -507,6 +522,7 @@ export async function runClientDirectPipeline(
   let lastErr: unknown;
 
   for (const m of buildModels) {
+    if (params.signal?.aborted) throw new DOMException("Aborted", "AbortError");
     try {
       usedModel = m;
       const rawBuildText = await callProviderDirect({
@@ -517,6 +533,7 @@ export async function runClientDirectPipeline(
         temperature,
         referenceImageDataUrl: params.referenceImageDataUrl,
         onChunk: params.onStreamProgress,
+        signal: params.signal,
       });
       if (!rawBuildText.trim()) continue;
       try {
@@ -543,6 +560,9 @@ export async function runClientDirectPipeline(
         throw parseErr;
       }
     } catch (err) {
+      if (params.signal?.aborted || (err as { name?: string })?.name === "AbortError") {
+        throw err;
+      }
       lastErr = err;
       const msg = err instanceof Error ? err.message : String(err);
       if (/404|not found|unsupported/i.test(msg)) continue;

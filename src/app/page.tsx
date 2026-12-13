@@ -1262,9 +1262,24 @@ export default function StudioPage() {
               })),
               unsplashKey: (keys as Record<string, string | undefined>).unsplash || undefined,
               pexelsKey: (keys as Record<string, string | undefined>).pexels || undefined,
-              onStatus: (msg) => setStreamStatusText(msg),
-              onPlan: (plan) => setStreamArchitecturalPlan(plan),
+              signal: abortController.signal,
+              designMd: activeDesignMdText || undefined,
+              onStatus: (msg) => {
+                setStreamStatusText(msg);
+                if (streamCheckpointRef.current) {
+                  streamCheckpointRef.current.statusText = msg;
+                }
+              },
+              onPlan: (plan) => {
+                setStreamArchitecturalPlan(plan);
+                if (streamCheckpointRef.current) {
+                  streamCheckpointRef.current.blueprint = plan;
+                }
+              },
               onStreamProgress: (raw) => {
+                if (streamCheckpointRef.current) {
+                  streamCheckpointRef.current.rawStream = raw;
+                }
                 const openTags = Array.from(
                   raw.matchAll(/<(?:file|search-replace)\s+path=["']([^"']+)["']>/gi)
                 );
@@ -1293,6 +1308,12 @@ export default function StudioPage() {
             data = directRes;
             ranDirect = true;
           } catch (directErr) {
+            if (
+              abortController.signal.aborted ||
+              (directErr as { name?: string })?.name === "AbortError"
+            ) {
+              throw directErr;
+            }
             const msg = directErr instanceof Error ? directErr.message : String(directErr);
             // Fall back to server /api/chat on network/CORS blocks or stale deploy ChunkLoadError
             if (!/Failed to fetch|NetworkError|Load failed|CORS|Loading chunk|ChunkLoadError/i.test(msg)) {
