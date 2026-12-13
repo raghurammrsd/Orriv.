@@ -206,9 +206,12 @@ async function searchWikimediaFallback(
   try {
     const endpoint = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(
       query
-    )}&gsrlimit=${Math.max(limit * 3, 8)}&prop=imageinfo&iiprop=url|mime&iiurlwidth=960&format=json`;
+    )}&gsrlimit=${Math.max(limit * 3, 8)}&prop=imageinfo&iiprop=url|mime&iiurlwidth=960&format=json&origin=*`;
+    const isBrowser = typeof window !== "undefined";
     const r = await fetch(endpoint, {
-      headers: { "User-Agent": "OrrivStudio/1.0 (https://orriv.msriraghuram.workers.dev)" },
+      ...(isBrowser
+        ? {}
+        : { headers: { "User-Agent": "OrrivStudio/1.0 (https://orriv.msriraghuram.workers.dev)" } }),
       signal: AbortSignal.timeout(4000),
     });
     if (!r.ok) return [];
@@ -274,13 +277,15 @@ export async function resolveTopicImages(
   const cacheAndReturn = (urls: string[]) => {
     const optimized = urls.map(optimizeImageUrlForWeb);
     if (optimized.length > 0) {
-      if (IMAGE_CACHE.size > 500) IMAGE_CACHE.clear();
+      if (IMAGE_CACHE.size >= 120) IMAGE_CACHE.clear();
       IMAGE_CACHE.set(cacheKey, { urls: optimized, ts: Date.now() });
     }
     return optimized;
   };
 
-  const unsplashKey = (keys?.unsplashKey || process.env.UNSPLASH_ACCESS_KEY || "").trim();
+  const envUnsplash =
+    typeof process !== "undefined" ? process.env?.UNSPLASH_ACCESS_KEY || "" : "";
+  const unsplashKey = (keys?.unsplashKey || envUnsplash).trim();
   if (unsplashKey) {
     const unsplashQueries = mood?.querySuffix ? [`${query} ${mood.querySuffix}`, query] : [query];
     for (const uq of unsplashQueries) {
@@ -306,7 +311,9 @@ export async function resolveTopicImages(
     }
   }
 
-  const pexelsKey = (keys?.pexelsKey || process.env.PEXELS_API_KEY || "").trim();
+  const envPexels =
+    typeof process !== "undefined" ? process.env?.PEXELS_API_KEY || "" : "";
+  const pexelsKey = (keys?.pexelsKey || envPexels).trim();
   if (pexelsKey) {
     const pexelsQueries = mood?.querySuffix ? [`${query} ${mood.querySuffix}`, query] : [query];
     for (const pq of pexelsQueries) {
@@ -393,10 +400,13 @@ export async function resolveTopicImages(
     .map((w) => w.toLowerCase())
     .filter((w) => w.length >= 3 && !genericTailWords.has(w));
 
+  const isBrowser = typeof window !== "undefined";
   for (const endpoint of attempts) {
     try {
       const r = await fetch(endpoint, {
-        headers: { Accept: "application/json", "User-Agent": "OrrivStudio/1.0" },
+        headers: isBrowser
+          ? { Accept: "application/json" }
+          : { Accept: "application/json", "User-Agent": "OrrivStudio/1.0" },
         signal: AbortSignal.timeout(3500),
       });
       if (!r.ok) continue;

@@ -850,7 +850,7 @@ export default function StudioPage() {
         error?: string;
         usedProvider?: LlmProvider;
         usedModel?: string;
-      };
+      } = {};
       const mediaMeta = uploadedMedia.map((m) => ({
         key: m.key,
         kind: m.kind,
@@ -951,6 +951,77 @@ export default function StudioPage() {
         const firstVideo = uploadedMedia.find((m) => m.kind === "video");
         const videoKeyframes = firstVideo ? videoKeyframesMap[firstVideo.key] || [] : [];
         const refImageUrl = uploadedMedia.find((m) => m.kind === "image")?.dataUrl || undefined;
+        let ranDirect = false;
+
+        if (activeKey && !/https?:\/\/\S+/i.test(text)) {
+          try {
+            setStreamStatusText("Orriv Architect: Planning brand, pages & motion choreography...");
+            setStreamArchitecturalPlan(null);
+            setStreamingFiles([]);
+            const { runClientDirectPipeline } = await import("@/lib/clientPipeline");
+            const directRes = await runClientDirectPipeline({
+              apiKey: activeKey,
+              provider: "auto",
+              model: model || undefined,
+              aesthetic: "auto",
+              buttonStyle: sitePlanOverride?.buttonStyle || buttonStyle,
+              blueprintId: selectedBlueprint,
+              deviceTarget: viewport as DeviceTarget,
+              mediaAssets: mediaMeta,
+              themeConfig: effectiveTheme,
+              sitePlan: sitePlanOverride || null,
+              referenceImageDataUrl: refImageUrl,
+              videoKeyframes,
+              prompt: text,
+              currentFiles: effectiveCurrentFiles,
+              unsplashKey: (keys as Record<string, string | undefined>).unsplash || undefined,
+              pexelsKey: (keys as Record<string, string | undefined>).pexels || undefined,
+              onStatus: (msg) => setStreamStatusText(msg),
+              onPlan: (plan) => setStreamArchitecturalPlan(plan),
+              onStreamProgress: (raw) => {
+                const openTags = Array.from(
+                  raw.matchAll(/<(?:file|search-replace)\s+path=["']([^"']+)["']>/gi)
+                );
+                if (openTags.length > 0) {
+                  const byPath = new Map<string, boolean>();
+                  openTags.forEach((m, idx) => {
+                    const startIdx = (m.index ?? 0) + m[0].length;
+                    const closeFile = raw.indexOf("</file>", startIdx);
+                    const closeSR = raw.indexOf("</search-replace>", startIdx);
+                    const closeIdx =
+                      closeFile !== -1 && closeSR !== -1
+                        ? Math.min(closeFile, closeSR)
+                        : Math.max(closeFile, closeSR);
+                    const nextStart = openTags[idx + 1]?.index ?? raw.length;
+                    byPath.set(m[1], closeIdx !== -1 && closeIdx < nextStart);
+                  });
+                  setStreamingFiles(
+                    Array.from(byPath.entries()).map(([path, done]) => ({ path, done }))
+                  );
+                }
+                setStreamStatusText(
+                  `Streaming code (${Math.round(raw.length / 100) / 10}k chars)...`
+                );
+              },
+            });
+            data = directRes;
+            ranDirect = true;
+          } catch (directErr) {
+            const msg = directErr instanceof Error ? directErr.message : String(directErr);
+            // Fall back to server /api/chat only on network/CORS blocks
+            if (!/Failed to fetch|NetworkError|Load failed|CORS/i.test(msg)) {
+              throw directErr;
+            }
+          } finally {
+            if (ranDirect) {
+              setStreamStatusText(null);
+              setStreamArchitecturalPlan(null);
+              setStreamingFiles([]);
+            }
+          }
+        }
+
+        if (!ranDirect) {
         let preComputedPlan = "";
         if (!effectiveCurrentFiles && !refImageUrl) {
           setStreamStatusText("Orriv Architect: Planning brand, pages & motion choreography...");
@@ -1100,6 +1171,7 @@ export default function StudioPage() {
           }
         } else {
           data = await res.json();
+        }
         }
         if ((data as { usedProvider?: LlmProvider }).usedProvider) {
           setProvider((data as { usedProvider: LlmProvider }).usedProvider);
