@@ -35,6 +35,8 @@ import {
   PanelLeft,
   MessageSquare,
   LayoutDashboard,
+  Square,
+  Play,
 } from "lucide-react";
 import LiveAppPreview, {
   DEFAULT_CREATIVE_FX,
@@ -222,6 +224,84 @@ function buildSmartDefaultPlan(
     pageLength: "standard",
     footerStyle: "full",
   };
+}
+
+function renderBlueprintPlan(plan: string) {
+  const formatInline = (txt: string) => {
+    const parts = txt.split(/(\*\*[^*]+\*\*|`[^`]+`|#[0-9a-fA-F]{6}\b)/g);
+    return parts.map((part, idx) => {
+      if (part.startsWith("**") && part.endsWith("**")) {
+        return (
+          <strong key={idx} className="font-semibold text-slate-900">
+            {part.slice(2, -2)}
+          </strong>
+        );
+      }
+      if (part.startsWith("`") && part.endsWith("`")) {
+        const inner = part.slice(1, -1);
+        const isHex = /^#[0-9a-fA-F]{6}$/.test(inner);
+        return (
+          <span
+            key={idx}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200/80 font-mono text-[10px] text-slate-800 align-baseline"
+          >
+            {isHex && (
+              <span
+                className="w-2 h-2 rounded-full border border-black/15 shrink-0"
+                style={{ backgroundColor: inner }}
+              />
+            )}
+            {inner}
+          </span>
+        );
+      }
+      if (/^#[0-9a-fA-F]{6}$/.test(part)) {
+        return (
+          <span
+            key={idx}
+            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200/80 font-mono text-[10px] text-slate-800 align-baseline"
+          >
+            <span
+              className="w-2 h-2 rounded-full border border-black/15 shrink-0"
+              style={{ backgroundColor: part }}
+            />
+            {part}
+          </span>
+        );
+      }
+      return <React.Fragment key={idx}>{part}</React.Fragment>;
+    });
+  };
+
+  return (
+    <div className="space-y-1.5 text-[11px] text-slate-600 leading-relaxed">
+      {plan.split("\n").map((rawLine, i) => {
+        const line = rawLine.trim();
+        if (!line || /^-{3,}$/.test(line)) return null;
+        if (/^#{1,4}\s+/.test(line) || /^\d+\.\s+[A-Z0-9\s&/-]{3,}$/.test(line)) {
+          const title = line.replace(/^#{1,4}\s+/, "");
+          return (
+            <div
+              key={i}
+              className="text-[10.5px] font-bold uppercase tracking-wider text-indigo-700 pt-2 first:pt-0"
+            >
+              {title}
+            </div>
+          );
+        }
+        if (/^[-*•]\s+/.test(line)) {
+          const body = line.replace(/^[-*•]\s+/, "");
+          return (
+            <div key={i} className="flex items-start gap-1.5 pl-1.5">
+              <span className="mt-1.5 w-1 h-1 rounded-full bg-indigo-400 shrink-0" />
+              <div className="min-w-0 flex-1">{formatInline(body)}</div>
+            </div>
+          );
+        }
+        return <div key={i}>{formatInline(line)}</div>;
+      })}
+    </div>
+  );
 }
 
 export default function StudioPage() {
@@ -415,6 +495,29 @@ export default function StudioPage() {
   const autoFixAttemptsRef = useRef(0);
   const rainbowCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const streamCheckpointRef = useRef<{
+    prompt: string;
+    blueprint: string | null;
+    rawStream: string;
+    statusText: string | null;
+    baseFiles: GeneratedFiles | null;
+    theme: ThemeConfig;
+    sitePlan?: SitePlanBrief;
+    targetProjectId: string;
+  } | null>(null);
+  const [stoppedCheckpoint, setStoppedCheckpoint] = useState<{
+    projectId: string;
+    prompt: string;
+    blueprint: string | null;
+    completedFiles: GeneratedFiles;
+    inProgressFile: string | null;
+    lastStatus: string | null;
+  } | null>(null);
+
+  const handleStopGeneration = () => {
+    abortControllerRef.current?.abort();
+  };
 
   useEffect(() => {
     const el = chatScrollRef.current;
@@ -824,6 +927,20 @@ export default function StudioPage() {
     const text = (textOverride ?? prompt).trim();
     if (!text || isGenerating) return;
 
+    const isResumeCmd =
+      !sitePlanOverride &&
+      stoppedCheckpoint &&
+      stoppedCheckpoint.projectId === activeProjectId &&
+      /^(?:continue|resume|start|go on|proceed|finish(?:\s+it)?|keep going|resume build)\b/i.test(
+        text
+      );
+    const activeResumeCheckpoint = isResumeCmd ? stoppedCheckpoint : null;
+    if (isResumeCmd) {
+      setStoppedCheckpoint(null);
+    } else if (stoppedCheckpoint?.projectId === activeProjectId) {
+      setStoppedCheckpoint(null);
+    }
+
     // Instant deterministic version restore when user asks for previous design / specific version
     if (versions.length > 1) {
       const explicitVerMatch = text.match(
@@ -872,7 +989,7 @@ export default function StudioPage() {
     const activeName = (projectNameOverride ?? projectName).trim();
 
     // Conversational Discovery: ask user about colors, header, buttons, sections, length & footer before building a new site
-    if (isNewWebsitePrompt(text) && !sitePlanOverride) {
+    if (isNewWebsitePrompt(text) && !sitePlanOverride && !activeResumeCheckpoint) {
       setErrorMsg(null);
       setPrompt("");
       const userMsg: ChatMessage = {
@@ -915,6 +1032,8 @@ export default function StudioPage() {
       setMessages((prev) => [...prev, userMsg]);
     }
     const targetProjectId = activeProjectId;
+    const abortController = new AbortController();
+    abortControllerRef.current = abortController;
     setIsGenerating(true);
     setGeneratingProjectId(targetProjectId);
 
@@ -937,8 +1056,42 @@ export default function StudioPage() {
         kind: m.kind,
       }));
 
-      const startFreshSite = Boolean(currentFiles && isNewWebsitePrompt(text));
-      const effectiveCurrentFiles = startFreshSite ? null : currentFiles;
+      const startFreshSite = Boolean(currentFiles && isNewWebsitePrompt(text) && !activeResumeCheckpoint);
+      const effectiveCurrentFiles = activeResumeCheckpoint
+        ? {
+            ...(currentFiles || {}),
+            ...activeResumeCheckpoint.completedFiles,
+          }
+        : startFreshSite
+          ? null
+          : currentFiles;
+      const effectivePromptText = activeResumeCheckpoint
+        ? [
+            `RESUME STOPPED BUILD FROM CHECKPOINT (continue seamlessly without restarting from scratch):`,
+            `- Original User Request: ${activeResumeCheckpoint.prompt}`,
+            `- Already Completed Files (${Object.keys(activeResumeCheckpoint.completedFiles).length}): ${Object.keys(activeResumeCheckpoint.completedFiles).join(", ") || "none yet"}`,
+            activeResumeCheckpoint.inProgressFile
+              ? `- Interrupted While Writing: ${activeResumeCheckpoint.inProgressFile}`
+              : null,
+            activeResumeCheckpoint.blueprint
+              ? `- Approved Architectural Blueprint:\n${activeResumeCheckpoint.blueprint}`
+              : null,
+            `INSTRUCTIONS: Keep the exact brand, palette, and completed files above. Finish any remaining pages/components (starting with ${activeResumeCheckpoint.inProgressFile || "the remaining files"}) and ensure /App.tsx wires every route cleanly.`,
+          ]
+            .filter(Boolean)
+            .join("\n")
+        : text;
+
+      streamCheckpointRef.current = {
+        prompt: activeResumeCheckpoint?.prompt || text,
+        blueprint: activeResumeCheckpoint?.blueprint || null,
+        rawStream: "",
+        statusText: null,
+        baseFiles: effectiveCurrentFiles,
+        theme: effectiveTheme,
+        sitePlan: sitePlanOverride,
+        targetProjectId,
+      };
 
       if (provider === "ollama") {
         const rawOllama = keys.ollama?.trim() || "";
@@ -1107,12 +1260,13 @@ export default function StudioPage() {
         }
 
         if (!ranDirect) {
-        let preComputedPlan = "";
-        if (!effectiveCurrentFiles && !refImageUrl) {
+        let preComputedPlan = activeResumeCheckpoint?.blueprint || "";
+        if (!effectiveCurrentFiles && !refImageUrl && !preComputedPlan) {
           setStreamStatusText("Orriv Architect: Planning brand, pages & motion choreography...");
           try {
             const planRes = await fetch("/api/plan", {
               method: "POST",
+              signal: abortController.signal,
               headers,
               body: JSON.stringify({
                 provider: "auto",
@@ -1130,10 +1284,16 @@ export default function StudioPage() {
               if (planData.architecturalPlan?.trim()) {
                 preComputedPlan = planData.architecturalPlan.trim();
                 setStreamArchitecturalPlan(preComputedPlan);
+                if (streamCheckpointRef.current) {
+                  streamCheckpointRef.current.blueprint = preComputedPlan;
+                }
                 setStreamStatusText("Pre-Code UI/UX Gate: Validating routes, contrast & motion...");
               }
             }
-          } catch {
+          } catch (planErr) {
+            if (abortController.signal.aborted || (planErr as { name?: string })?.name === "AbortError") {
+              throw planErr;
+            }
             // gracefully continue to /api/chat
           }
         }
@@ -1145,6 +1305,7 @@ export default function StudioPage() {
 
         const res = await fetch("/api/chat", {
           method: "POST",
+          signal: abortController.signal,
           headers,
           body: JSON.stringify({
             provider: "auto",
@@ -1159,7 +1320,7 @@ export default function StudioPage() {
             stream: true,
             themeConfig: effectiveTheme,
             sitePlan: sitePlanOverride || null,
-            prompt: text,
+            prompt: effectivePromptText,
             currentFiles: effectiveCurrentFiles,
             conversationHistory: messages.slice(-6).map((m) => ({
               role: m.role,
@@ -1203,12 +1364,21 @@ export default function StudioPage() {
             if (payload.type === "ping") return;
             if (payload.type === "status" && payload.message) {
               setStreamStatusText(payload.message);
+              if (streamCheckpointRef.current) {
+                streamCheckpointRef.current.statusText = payload.message;
+              }
             } else if (payload.type === "plan" && payload.plan) {
               latestPlan = payload.plan;
               setStreamArchitecturalPlan(payload.plan);
+              if (streamCheckpointRef.current) {
+                streamCheckpointRef.current.blueprint = payload.plan;
+              }
             } else if (payload.type === "chunk" && payload.chunk) {
               streamedChars += payload.chunk.length;
               streamRaw += payload.chunk;
+              if (streamCheckpointRef.current) {
+                streamCheckpointRef.current.rawStream = streamRaw;
+              }
               const openTags = Array.from(
                 streamRaw.matchAll(/<(?:file|search-replace)\s+path=["']([^"']+)["']>/gi)
               );
@@ -1363,7 +1533,62 @@ export default function StudioPage() {
       setSandboxError(null);
       setMessages((prev) => [...prev, assistantMsg]);
     } catch (err) {
-      if (activeProjectIdRef.current === targetProjectId) {
+      const isAborted =
+        abortController.signal.aborted ||
+        (err as { name?: string })?.name === "AbortError";
+      if (isAborted && activeProjectIdRef.current === targetProjectId) {
+        const snap = streamCheckpointRef.current;
+        const partialParsed = snap?.rawStream
+          ? parseLlmResponse(snap.rawStream, snap.baseFiles || undefined).files
+          : {};
+        const openTags = snap?.rawStream
+          ? Array.from(
+              snap.rawStream.matchAll(/<(?:file|search-replace)\s+path=["']([^"']+)["']>/gi)
+            )
+          : [];
+        let inProgressFile: string | null = null;
+        if (openTags.length > 0) {
+          const lastTag = openTags[openTags.length - 1];
+          const startIdx = (lastTag.index ?? 0) + lastTag[0].length;
+          const hasClose =
+            snap!.rawStream.indexOf("</file>", startIdx) !== -1 ||
+            snap!.rawStream.indexOf("</search-replace>", startIdx) !== -1;
+          if (!hasClose) inProgressFile = lastTag[1];
+        }
+        const completedList = Object.keys(partialParsed);
+        setStoppedCheckpoint({
+          projectId: targetProjectId,
+          prompt: snap?.prompt || text,
+          blueprint: snap?.blueprint || null,
+          completedFiles: partialParsed,
+          inProgressFile,
+          lastStatus: snap?.statusText || null,
+        });
+        setStreamStatusText(null);
+        setStreamArchitecturalPlan(null);
+        setStreamingFiles([]);
+        const statusParts: string[] = ["Build paused by user."];
+        if (completedList.length > 0) {
+          statusParts.push(`Completed: ${completedList.join(", ")}.`);
+        }
+        if (inProgressFile) {
+          statusParts.push(`Stopped while writing: ${inProgressFile}.`);
+        } else if (snap?.blueprint && completedList.length === 0) {
+          statusParts.push("Architectural Blueprint is saved and ready to execute.");
+        }
+        statusParts.push('Click "Resume Build" or type "continue" to pick up right where we stopped.');
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `a-stop-${Date.now()}`,
+            role: "assistant",
+            content: statusParts.join(" "),
+            filesChanged: completedList.length > 0 ? completedList : undefined,
+            architecturalPlan: snap?.blueprint || undefined,
+            timestamp: Date.now(),
+          },
+        ]);
+      } else if (activeProjectIdRef.current === targetProjectId) {
         const rawMsg = err instanceof Error ? err.message : "Something went wrong.";
         if (/\b(402|429)\b|insufficient_quota|exceeded.*quota|credit.*low|RESOURCE_EXHAUSTED|billing/i.test(rawMsg)) {
           setErrorMsg(
@@ -1374,6 +1599,10 @@ export default function StudioPage() {
         }
       }
     } finally {
+      if (abortControllerRef.current === abortController) {
+        abortControllerRef.current = null;
+      }
+      streamCheckpointRef.current = null;
       setIsGenerating(false);
       setGeneratingProjectId(null);
     }
@@ -2958,8 +3187,8 @@ export default function StudioPage() {
                                 </span>
                               </button>
                               {isPlanOpen && (
-                                <div className="px-3 pb-3 pt-2 border-t border-indigo-100 text-[11px] text-slate-600 whitespace-pre-wrap leading-relaxed max-h-60 overflow-y-auto">
-                                  {msg.architecturalPlan}
+                                <div className="px-3 pb-3 pt-2 border-t border-indigo-100 max-h-60 overflow-y-auto">
+                                  {renderBlueprintPlan(msg.architecturalPlan)}
                                 </div>
                               )}
                             </div>
@@ -3449,8 +3678,18 @@ export default function StudioPage() {
 
             {isGenerating && generatingProjectId === activeProjectId && (
               <div className="rounded-2xl border border-slate-200/90 bg-white p-3 space-y-2 shadow-xs">
-                <div className="text-[11.5px] text-slate-600 font-medium">
-                  Building your website in the preview pane...
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11.5px] text-slate-600 font-medium">
+                    Building your website in the preview pane...
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleStopGeneration}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-semibold cursor-pointer transition shrink-0"
+                  >
+                    <Square className="w-2.5 h-2.5 fill-current" />
+                    <span>Stop</span>
+                  </button>
                 </div>
                 {streamArchitecturalPlan && (() => {
                   const hexes = Array.from(
@@ -3485,13 +3724,38 @@ export default function StudioPage() {
                         </span>
                       </button>
                       {streamPlanExpanded && (
-                        <div className="px-2.5 pb-2.5 pt-1.5 border-t border-indigo-100 text-[10.5px] text-slate-600 whitespace-pre-wrap leading-relaxed max-h-48 overflow-y-auto">
-                          {streamArchitecturalPlan}
+                        <div className="px-3 pb-3 pt-2 border-t border-indigo-100 bg-white/80 max-h-56 overflow-y-auto">
+                          {renderBlueprintPlan(streamArchitecturalPlan)}
                         </div>
                       )}
                     </div>
                   );
                 })()}
+              </div>
+            )}
+
+            {!isGenerating && stoppedCheckpoint && stoppedCheckpoint.projectId === activeProjectId && (
+              <div className="rounded-2xl border border-amber-200/90 bg-amber-50/70 p-3 flex items-center justify-between gap-2 shadow-xs">
+                <div className="min-w-0">
+                  <div className="text-[11.5px] font-semibold text-amber-950">
+                    Build Paused
+                  </div>
+                  <div className="text-[10.5px] text-amber-800 truncate">
+                    {Object.keys(stoppedCheckpoint.completedFiles).length > 0
+                      ? `${Object.keys(stoppedCheckpoint.completedFiles).length} file(s) saved${stoppedCheckpoint.inProgressFile ? ` · paused on ${stoppedCheckpoint.inProgressFile}` : ""}`
+                      : stoppedCheckpoint.blueprint
+                        ? "Blueprint saved · ready to resume"
+                        : "Ready to continue from where you stopped"}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void sendPrompt("Resume build")}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold cursor-pointer transition shrink-0"
+                >
+                  <Play className="w-3 h-3 fill-current" />
+                  <span>Resume Build</span>
+                </button>
               </div>
             )}
 
@@ -3656,14 +3920,25 @@ export default function StudioPage() {
                     Type <span className="font-mono text-slate-500">/</span> for effects
                   </span>
                 </div>
-                <button
-                  type="submit"
-                  disabled={isGenerating || !prompt.trim()}
-                  className="inline-flex items-center gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-40 text-white text-xs font-medium px-3.5 py-1.5 rounded-xl transition shadow-xs cursor-pointer"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Send</span>
-                </button>
+                {isGenerating ? (
+                  <button
+                    type="button"
+                    onClick={handleStopGeneration}
+                    className="inline-flex items-center gap-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-medium px-3.5 py-1.5 rounded-xl transition shadow-xs cursor-pointer"
+                  >
+                    <Square className="w-3 h-3 fill-current" />
+                    <span>Stop</span>
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={!prompt.trim()}
+                    className="inline-flex items-center gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-40 text-white text-xs font-medium px-3.5 py-1.5 rounded-xl transition shadow-xs cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Send</span>
+                  </button>
+                )}
               </div>
               </form>
             </div>
