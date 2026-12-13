@@ -1512,7 +1512,7 @@ export function Globe3D({
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
     canvas.width = safeSize * dpr;
     canvas.height = safeSize * dpr;
     ctx.scale(dpr, dpr);
@@ -2848,7 +2848,7 @@ export function ThreeStarsCanvas({
       const camera = new THREE.PerspectiveCamera(60, w / h, 0.1, 100);
       camera.position.z = 1.4;
       renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
       renderer.setSize(w, h);
       el.appendChild(renderer.domElement);
 
@@ -2937,7 +2937,7 @@ export function ThreeShowcaseCanvas({
       camera.position.set(0, 0.2, 5.2);
 
       renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
       renderer.setSize(w, h);
       el.appendChild(renderer.domElement);
 
@@ -4517,7 +4517,7 @@ export function ShaderImagePlane({
       camera.position.z = 1;
 
       renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
       renderer.setSize(w, h);
       el.appendChild(renderer.domElement);
 
@@ -4733,7 +4733,7 @@ export function Choreographed3DStage({
       camera.lookAt(0, 0.1, 0);
 
       renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
       renderer.setSize(w, h);
       el.appendChild(renderer.domElement);
 

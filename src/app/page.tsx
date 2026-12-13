@@ -4071,14 +4071,12 @@ export default function StudioPage() {
                 </div>
               );
             })()
-          ) : currentFiles ? (
+          ) : currentFiles && viewMode !== "quality" ? (
             <div
               className={
-                viewMode === "quality"
-                  ? "hidden"
-                  : visualEditMode && viewMode === "preview"
-                    ? "flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-12 gap-3 items-stretch"
-                    : "flex-1 min-h-0 flex flex-col"
+                visualEditMode && viewMode === "preview"
+                  ? "flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-12 gap-3 items-stretch"
+                  : "flex-1 min-h-0 flex flex-col"
               }
             >
               <div

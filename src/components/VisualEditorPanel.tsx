@@ -19,6 +19,7 @@ import type {
   VisualElementInfo,
 } from "@/lib/visualEditorSync";
 import type { UploadedMediaAsset } from "@/lib/types";
+import { resolveTopicImages } from "@/lib/imageResolver";
 
 interface Props {
   selectedElement: VisualElementInfo | null;
@@ -63,14 +64,13 @@ export default function VisualEditorPanel({
   const [aiSectionTarget, setAiSectionTarget] = useState<string | null>(null);
   const [aiSectionInstruction, setAiSectionInstruction] = useState("");
 
-  const handleSearchImages = async () => {
-    const q = imgQuery.trim();
+  const handleSearchImages = async (overrideQuery?: string) => {
+    const q = (overrideQuery ?? imgQuery).trim();
     if (!q || imgSearching) return;
     setImgSearching(true);
     try {
-      const res = await fetch(`/api/images?q=${encodeURIComponent(q)}`);
-      const data = (await res.json()) as { images?: string[] };
-      setImgResults(Array.isArray(data.images) ? data.images : []);
+      const urls = await resolveTopicImages(q, 6);
+      setImgResults(urls);
     } catch {
       setImgResults([]);
     } finally {
@@ -79,7 +79,16 @@ export default function VisualEditorPanel({
   };
 
   React.useEffect(() => {
-    if (selectedElement) setTab("element");
+    if (selectedElement) {
+      setTab("element");
+      if (selectedElement.tagName === "img" || Boolean(selectedElement.src)) {
+        const cleanQuery =
+          selectedElement.text?.trim() || "modern interior architecture";
+        setImgQuery(cleanQuery);
+        void handleSearchImages(cleanQuery);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedElement?.obId, selectedElement]);
 
   return (
