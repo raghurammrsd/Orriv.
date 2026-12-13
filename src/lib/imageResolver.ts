@@ -1,12 +1,191 @@
 import type { GeneratedFiles } from "./types";
 
 /**
- * Dynamic Image Search Resolver:
+ * Dynamic Image Search Resolver with Palette & Mood Matching:
+ * - Derives a photographic mood profile from /theme.css (--bg, --accent), aesthetic, and prompt.
  * - Uses UNSPLASH_ACCESS_KEY or PEXELS_API_KEY if configured in env.
  * - Falls back to Openverse (WordPress / Creative Commons official public photo API,
- *   category=photograph, zero API key required) so generated sites get real editorial
- *   photographs instead of diagrams, SVG screenshots, or mismatched stock.
+ *   category=photograph, zero API key required) and Wikimedia Commons, ranking results
+ *   by both subject relevance AND photographic mood/lighting cohesion.
  */
+
+export type ImageMoodId =
+  | "warm-editorial"
+  | "dark-moody"
+  | "clean-architectural"
+  | "organic-daylight"
+  | "vibrant-studio";
+
+export interface ImageMoodProfile {
+  id: ImageMoodId;
+  querySuffix: string;
+  unsplashColor?: string;
+  rankingKeywords: string[];
+  antiKeywords: string[];
+}
+
+function parseHexRgb(hex: string): [number, number, number] | null {
+  const clean = hex.trim().replace(/^#/, "");
+  if (/^[0-9a-f]{3}$/i.test(clean)) {
+    return [
+      parseInt(clean[0] + clean[0], 16),
+      parseInt(clean[1] + clean[1], 16),
+      parseInt(clean[2] + clean[2], 16),
+    ];
+  }
+  if (/^[0-9a-f]{6}$/i.test(clean)) {
+    return [
+      parseInt(clean.slice(0, 2), 16),
+      parseInt(clean.slice(2, 4), 16),
+      parseInt(clean.slice(4, 6), 16),
+    ];
+  }
+  return null;
+}
+
+function relativeLuminance(rgb: [number, number, number]): number {
+  const [r, g, b] = rgb.map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+export function deriveImageMoodProfile(opts: {
+  themeCss?: string;
+  aesthetic?: string;
+  themeMode?: "light" | "dark" | "auto";
+  photographyStyle?: string;
+  prompt?: string;
+}): ImageMoodProfile {
+  const combined = `${opts.aesthetic || ""} ${opts.photographyStyle || ""} ${opts.prompt || ""}`.toLowerCase();
+
+  let bgHex = "";
+  if (opts.themeCss) {
+    const m = opts.themeCss.match(/--bg\s*:\s*(#[0-9a-f]{3,6})\b/i);
+    if (m?.[1]) bgHex = m[1];
+  }
+  const bgRgb = bgHex ? parseHexRgb(bgHex) : null;
+  const bgLum = bgRgb ? relativeLuminance(bgRgb) : null;
+  const isDarkBg =
+    bgLum !== null
+      ? bgLum < 0.22
+      : opts.themeMode === "dark" ||
+        /\b(dark|noir|oled|cyber|futuristic|low-key|obsidian|midnight|moody)\b/i.test(combined);
+  const isWarmBg =
+    bgRgb !== null
+      ? bgRgb[0] >= bgRgb[2] + 3 && bgRgb[1] >= bgRgb[2] && (bgLum ?? 1) >= 0.22
+      : /\b(warm|cream|ivory|sand|beige|bakery|pastry|coffee|roastery|luxury|editorial|hospitality|gold|brass|artisan)\b/i.test(
+          combined
+        );
+  const isOrganic =
+    /\b(organic|botanical|wellness|spa|matcha|tea|skincare|floral|eco|sustainable|nature)\b/i.test(
+      combined
+    );
+  const isVibrant =
+    /\b(playful|vibrant|neon|pop|festival|gaming|youth|streetwear|energetic|colorful)\b/i.test(
+      combined
+    );
+
+  if (isDarkBg) {
+    return {
+      id: "dark-moody",
+      querySuffix: "dark moody",
+      rankingKeywords: [
+        "dark",
+        "moody",
+        "shadow",
+        "night",
+        "studio",
+        "dramatic",
+        "black",
+        "noir",
+        "contrast",
+        "cinematic",
+      ],
+      antiKeywords: ["pastel", "bright-white", "cartoon", "clipart", "vector"],
+    };
+  }
+
+  if (isOrganic) {
+    return {
+      id: "organic-daylight",
+      querySuffix: "natural daylight",
+      rankingKeywords: [
+        "natural",
+        "daylight",
+        "soft",
+        "organic",
+        "sunlight",
+        "botanical",
+        "minimal",
+        "warm",
+        "linen",
+      ],
+      antiKeywords: ["neon", "cyberpunk", "fluorescent", "industrial"],
+    };
+  }
+
+  if (isWarmBg) {
+    return {
+      id: "warm-editorial",
+      querySuffix: "warm minimalist",
+      rankingKeywords: [
+        "warm",
+        "minimal",
+        "minimalist",
+        "editorial",
+        "beige",
+        "cream",
+        "neutral",
+        "daylight",
+        "architecture",
+        "soft",
+        "sand",
+        "wood",
+      ],
+      antiKeywords: ["neon", "cyberpunk", "fluorescent", "oversaturated", "cartoon"],
+    };
+  }
+
+  if (isVibrant) {
+    return {
+      id: "vibrant-studio",
+      querySuffix: "studio lighting",
+      rankingKeywords: ["studio", "crisp", "color", "vibrant", "modern", "clean"],
+      antiKeywords: ["vintage", "sepia", "grainy", "faded"],
+    };
+  }
+
+  return {
+    id: "clean-architectural",
+    querySuffix: "minimalist daylight",
+    rankingKeywords: [
+      "minimal",
+      "minimalist",
+      "clean",
+      "architectural",
+      "daylight",
+      "modern",
+      "neutral",
+      "monochrome",
+      "crisp",
+    ],
+    antiKeywords: ["neon", "cluttered", "cartoon", "clipart"],
+  };
+}
+
+function scoreMoodMeta(metaLower: string, mood?: ImageMoodProfile): number {
+  if (!mood) return 0;
+  let score = 0;
+  for (const kw of mood.rankingKeywords) {
+    if (metaLower.includes(kw)) score += 2;
+  }
+  for (const anti of mood.antiKeywords) {
+    if (metaLower.includes(anti)) score -= 2;
+  }
+  return score;
+}
 
 const IMAGE_CACHE = new Map<string, { urls: string[]; ts: number }>();
 const IMAGE_CACHE_TTL_MS = 30 * 60 * 1000;
@@ -19,7 +198,11 @@ function optimizeImageUrlForWeb(url: string): string {
   return url;
 }
 
-async function searchWikimediaFallback(query: string, limit: number): Promise<string[]> {
+async function searchWikimediaFallback(
+  query: string,
+  limit: number,
+  mood?: ImageMoodProfile
+): Promise<string[]> {
   try {
     const endpoint = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(
       query
@@ -49,8 +232,13 @@ async function searchWikimediaFallback(query: string, limit: number): Promise<st
         if (/\b(diagram|chart|map|logo|icon|flag|coat_of_arms)\b/i.test(title)) return false;
         return true;
       })
-      .map((p) => p.imageinfo?.[0]?.thumburl || p.imageinfo?.[0]?.url || "")
-      .filter((u) => /^https?:\/\//i.test(u))
+      .map((p) => ({
+        url: p.imageinfo?.[0]?.thumburl || p.imageinfo?.[0]?.url || "",
+        moodScore: scoreMoodMeta((p.title || "").toLowerCase(), mood),
+      }))
+      .filter((x) => /^https?:\/\//i.test(x.url))
+      .sort((a, b) => b.moodScore - a.moodScore)
+      .map((x) => x.url)
       .slice(0, limit);
   } catch {
     return [];
@@ -60,7 +248,7 @@ async function searchWikimediaFallback(query: string, limit: number): Promise<st
 export async function resolveTopicImages(
   prompt: string,
   limit = 4,
-  keys?: { unsplashKey?: string; pexelsKey?: string }
+  keys?: { unsplashKey?: string; pexelsKey?: string; mood?: ImageMoodProfile }
 ): Promise<string[]> {
   const query = prompt
     .replace(
@@ -77,7 +265,8 @@ export async function resolveTopicImages(
 
   if (!query || query.length < 2) return [];
 
-  const cacheKey = `${query.toLowerCase()}::${limit}::${keys?.unsplashKey ? "u" : ""}${keys?.pexelsKey ? "p" : ""}`;
+  const mood = keys?.mood;
+  const cacheKey = `${query.toLowerCase()}::${limit}::${mood?.id || "neutral"}::${keys?.unsplashKey ? "u" : ""}${keys?.pexelsKey ? "p" : ""}`;
   const cached = IMAGE_CACHE.get(cacheKey);
   if (cached && Date.now() - cached.ts < IMAGE_CACHE_TTL_MS) {
     return cached.urls;
@@ -93,45 +282,52 @@ export async function resolveTopicImages(
 
   const unsplashKey = (keys?.unsplashKey || process.env.UNSPLASH_ACCESS_KEY || "").trim();
   if (unsplashKey) {
-    try {
-      const r = await fetch(
-        `https://api.unsplash.com/search/photos?query=${encodeURIComponent(query)}&per_page=${limit}&orientation=landscape`,
-        {
-          headers: { Authorization: `Client-ID ${unsplashKey}` },
-          signal: AbortSignal.timeout(4500),
+    const unsplashQueries = mood?.querySuffix ? [`${query} ${mood.querySuffix}`, query] : [query];
+    for (const uq of unsplashQueries) {
+      try {
+        const colorParam = mood?.unsplashColor ? `&color=${encodeURIComponent(mood.unsplashColor)}` : "";
+        const r = await fetch(
+          `https://api.unsplash.com/search/photos?query=${encodeURIComponent(uq)}&per_page=${limit}&orientation=landscape${colorParam}`,
+          {
+            headers: { Authorization: `Client-ID ${unsplashKey}` },
+            signal: AbortSignal.timeout(4500),
+          }
+        );
+        if (r.ok) {
+          const j = (await r.json()) as { results?: { urls?: { regular?: string } }[] };
+          const urls = (j.results || [])
+            .map((item) => item.urls?.regular)
+            .filter((u): u is string => Boolean(u));
+          if (urls.length > 0) return cacheAndReturn(urls);
         }
-      );
-      if (r.ok) {
-        const j = (await r.json()) as { results?: { urls?: { regular?: string } }[] };
-        const urls = (j.results || [])
-          .map((item) => item.urls?.regular)
-          .filter((u): u is string => Boolean(u));
-        if (urls.length > 0) return cacheAndReturn(urls);
+      } catch {
+        // fall through
       }
-    } catch {
-      // fall through
     }
   }
 
   const pexelsKey = (keys?.pexelsKey || process.env.PEXELS_API_KEY || "").trim();
   if (pexelsKey) {
-    try {
-      const r = await fetch(
-        `https://api.pexels.com/v1/search?query=${encodeURIComponent(query)}&per_page=${limit}&orientation=landscape`,
-        {
-          headers: { Authorization: pexelsKey },
-          signal: AbortSignal.timeout(4500),
+    const pexelsQueries = mood?.querySuffix ? [`${query} ${mood.querySuffix}`, query] : [query];
+    for (const pq of pexelsQueries) {
+      try {
+        const r = await fetch(
+          `https://api.pexels.com/v1/search?query=${encodeURIComponent(pq)}&per_page=${limit}&orientation=landscape`,
+          {
+            headers: { Authorization: pexelsKey },
+            signal: AbortSignal.timeout(4500),
+          }
+        );
+        if (r.ok) {
+          const j = (await r.json()) as { photos?: { src?: { large?: string } }[] };
+          const urls = (j.photos || [])
+            .map((p) => p.src?.large)
+            .filter((u): u is string => Boolean(u));
+          if (urls.length > 0) return cacheAndReturn(urls);
         }
-      );
-      if (r.ok) {
-        const j = (await r.json()) as { photos?: { src?: { large?: string } }[] };
-        const urls = (j.photos || [])
-          .map((p) => p.src?.large)
-          .filter((u): u is string => Boolean(u));
-        if (urls.length > 0) return cacheAndReturn(urls);
+      } catch {
+        // fall through
       }
-    } catch {
-      // fall through
     }
   }
 
@@ -231,15 +427,21 @@ export async function resolveTopicImages(
             (acc, term) => (metaLower.includes(term) ? acc + 1 : acc),
             0
           );
+          const moodScore = scoreMoodMeta(metaLower, mood);
           return {
             url: item.url || item.thumbnail || "",
             hits,
+            moodScore,
             width: item.width || 0,
           };
         })
         .filter((x) => Boolean(x.url && /^https?:\/\//i.test(x.url)))
         .filter((x) => meaningfulTerms.length === 0 || x.hits > 0)
-        .sort((a, b) => b.hits - a.hits || b.width - a.width)
+        .sort(
+          (a, b) =>
+            b.hits * 10 + b.moodScore - (a.hits * 10 + a.moodScore) ||
+            b.width - a.width
+        )
         .map((x) => x.url)
         .slice(0, limit);
       if (scored.length > 0) return cacheAndReturn(scored);
@@ -248,7 +450,7 @@ export async function resolveTopicImages(
     }
   }
 
-  const wikiUrls = await searchWikimediaFallback(candidateQueries[0] || query, limit);
+  const wikiUrls = await searchWikimediaFallback(candidateQueries[0] || query, limit, mood);
   if (wikiUrls.length > 0) return cacheAndReturn(wikiUrls);
 
   return [];
@@ -256,12 +458,18 @@ export async function resolveTopicImages(
 
 /**
  * Scans generated files for IMAGE_SEARCH("...") calls and resolves each unique
- * query in parallel to a real photograph URL.
+ * query in parallel to a real, palette- & mood-matched photograph URL.
  */
 export async function resolveImageSearchCallsInFiles(
   files: GeneratedFiles,
   fallbackPrompt = "",
-  keys?: { unsplashKey?: string; pexelsKey?: string }
+  keys?: {
+    unsplashKey?: string;
+    pexelsKey?: string;
+    aesthetic?: string;
+    themeMode?: "light" | "dark" | "auto";
+    photographyStyle?: string;
+  }
 ): Promise<GeneratedFiles> {
   const scanRe = /IMAGE_SEARCH\(\s*\\?["']([^"'\\]+)\\?["']\s*\)/g;
   const replaceRe = /(["']?)IMAGE_SEARCH\(\s*\\?["']([^"'\\]+)\\?["']\s*\)\1/g;
@@ -274,13 +482,27 @@ export async function resolveImageSearchCallsInFiles(
   }
   if (queries.size === 0) return files;
 
+  const themeCss = files["/theme.css"] || files["theme.css"] || "";
+  const mood = deriveImageMoodProfile({
+    themeCss,
+    aesthetic: keys?.aesthetic,
+    themeMode: keys?.themeMode,
+    photographyStyle: keys?.photographyStyle,
+    prompt: fallbackPrompt,
+  });
+  const resolverKeys = {
+    unsplashKey: keys?.unsplashKey,
+    pexelsKey: keys?.pexelsKey,
+    mood,
+  };
+
   const resolvedMap = new Map<string, string>();
   const queryList = [...queries].slice(0, 10);
   const extraPool: string[] = [];
   for (let i = 0; i < queryList.length; i += 2) {
     await Promise.all(
       queryList.slice(i, i + 2).map(async (q) => {
-        const urls = await resolveTopicImages(q, 3, keys);
+        const urls = await resolveTopicImages(q, 3, resolverKeys);
         if (urls[0]) resolvedMap.set(q, urls[0]);
         for (const u of urls.slice(1)) extraPool.push(u);
       })
@@ -289,7 +511,7 @@ export async function resolveImageSearchCallsInFiles(
 
   let fallbackPool = Array.from(new Set([...resolvedMap.values(), ...extraPool]));
   if (fallbackPool.length === 0 && fallbackPrompt.trim()) {
-    fallbackPool = await resolveTopicImages(fallbackPrompt, 6, keys);
+    fallbackPool = await resolveTopicImages(fallbackPrompt, 6, resolverKeys);
   }
   let poolIdx = 0;
 

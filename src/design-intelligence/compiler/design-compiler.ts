@@ -37,7 +37,7 @@ UNIFIED DESIGN INTELLIGENCE SPECIFICATION (ODI v${spec.schemaVersion}):
    Navigation: ${spec.layout.navigationStructure}
    Spacing: ${spec.layout.spacingSystem} | Width: ${spec.layout.contentWidth}
 4. Typography Intelligence [${spec.typography.personality}]: Heading ${spec.typography.headingFont}, Body ${spec.typography.bodyFont}, Mono ${spec.typography.monoFont}, Scale ${spec.typography.scale}, ${spec.typography.lineHeight}, ${spec.typography.letterSpacing}
-5. Image & Asset Intelligence [${spec.imagery.provenance}]: Style(${spec.imagery.photographyStyle})
+5. Image & Asset Intelligence [${spec.imagery.provenance}]: Style(${spec.imagery.photographyStyle}) — Enforce strict cross-section mood & color-temperature cohesion across all IMAGE_SEARCH(...) queries and subtle CSS tonal harmony matching ${spec.color.theme.name} (${spec.color.theme.mode}).
 ${assetLines || "  * Visual-only UI stages (SVG telemetry, 3D canvases, terminals)"}
    ${spec.imagery.fallbackRule}
 6. Motion Intelligence [${spec.motion.personality}]: Entrance(${spec.motion.entrancePattern}) | Scroll(${spec.motion.scrollPattern}) | Hover(${spec.motion.hoverPattern})

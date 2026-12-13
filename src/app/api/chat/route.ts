@@ -7,7 +7,11 @@ import {
   runByokLlm,
   runVisionCritique,
 } from "@/lib/llm";
-import { resolveImageSearchCallsInFiles, resolveTopicImages } from "@/lib/imageResolver";
+import {
+  deriveImageMoodProfile,
+  resolveImageSearchCallsInFiles,
+  resolveTopicImages,
+} from "@/lib/imageResolver";
 import {
   extractTargetUrlFromPrompt,
   fetchSiteBlueprintFromUrl,
@@ -295,8 +299,15 @@ export async function POST(req: NextRequest) {
     }
 
     const targetUrl = extractTargetUrlFromPrompt(body.prompt || "");
+    const initialMood = deriveImageMoodProfile({
+      aesthetic: body.aesthetic || "auto",
+      themeMode: body.themeConfig?.mode,
+      prompt: body.prompt || "",
+    });
     const [dynamicImageUrls, clonedSiteContext] = await Promise.all([
-      !body.currentFiles ? resolveTopicImages(body.prompt.trim(), 4) : Promise.resolve([]),
+      !body.currentFiles
+        ? resolveTopicImages(body.prompt.trim(), 4, { mood: initialMood })
+        : Promise.resolve([]),
       targetUrl ? fetchSiteBlueprintFromUrl(targetUrl) : Promise.resolve(null),
     ]);
 
@@ -406,6 +417,8 @@ export async function POST(req: NextRequest) {
               {
                 unsplashKey: (body as { unsplashKey?: string }).unsplashKey,
                 pexelsKey: (body as { pexelsKey?: string }).pexelsKey,
+                aesthetic: body.aesthetic || "auto",
+                themeMode: body.themeConfig?.mode,
               }
             );
             emit({ type: "done", result: finalResult });
@@ -496,7 +509,13 @@ export async function POST(req: NextRequest) {
 
     upgradedResult.files = await resolveImageSearchCallsInFiles(
       upgradedResult.files,
-      body.prompt || ""
+      body.prompt || "",
+      {
+        unsplashKey: (body as { unsplashKey?: string }).unsplashKey,
+        pexelsKey: (body as { pexelsKey?: string }).pexelsKey,
+        aesthetic: body.aesthetic || "auto",
+        themeMode: body.themeConfig?.mode,
+      }
     );
 
     return NextResponse.json(upgradedResult);
