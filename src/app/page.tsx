@@ -2162,7 +2162,7 @@ export default function StudioPage() {
       </div>
 
       {/* Minimal Executive Top Header */}
-      <header className="border-b border-slate-200/80 bg-white/85 backdrop-blur-xl sticky top-0 z-30">
+      <header className="border-b border-slate-200/80 bg-white/95 sticky top-0 z-30">
         <div className="max-w-[1600px] mx-auto px-4 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -2259,7 +2259,7 @@ export default function StudioPage() {
             showProjectsDrawer
               ? "w-68 fixed md:static inset-y-0 left-0 z-40 pt-14 md:pt-0"
               : "hidden md:flex md:w-[58px]"
-          } shrink-0 border-r border-slate-200/80 bg-white/85 backdrop-blur-2xl text-slate-900 flex flex-col transition-all duration-200`}
+          } shrink-0 border-r border-slate-200/80 bg-white/95 text-slate-900 flex flex-col transition-all duration-200`}
         >
           <div className="p-2 flex flex-col gap-1.5">
             <button
@@ -2704,7 +2704,7 @@ export default function StudioPage() {
                 )}
               </div>
             ) : messages.length === 0 ? (
-              <div className="rounded-2xl border border-slate-300/80 bg-white/90 backdrop-blur-xl p-5 space-y-4 shadow-sm">
+              <div className="rounded-2xl border border-slate-300/80 bg-white/95 p-5 space-y-4 shadow-sm">
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 rounded-xl bg-slate-950 text-white flex items-center justify-center shadow-xs shrink-0">
                     <Sparkles className="w-4 h-4 text-indigo-300" />

@@ -1,14 +1,8 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import {
-  SandpackProvider,
-  SandpackLayout,
-  SandpackCodeEditor,
-  SandpackFileExplorer,
-} from "@codesandbox/sandpack-react";
 import { transform } from "sucrase";
-import { RotateCw, ExternalLink } from "lucide-react";
+import { RotateCw, ExternalLink, Copy, Check, FileCode2 } from "lucide-react";
 import {
   type GeneratedFiles,
   type ThemeConfig,
@@ -919,6 +913,8 @@ export default function LiveAppPreview({
 }: Props) {
   const iframeRef = React.useRef<HTMLIFrameElement | null>(null);
   const [refreshNonce, setRefreshNonce] = useState(0);
+  const [selectedCodePath, setSelectedCodePath] = useState<string>("/App.tsx");
+  const [copiedCode, setCopiedCode] = useState(false);
   const isCustomTheme = !themeConfig.isAuto;
   const effectiveMode = themeConfig.mode === "dark" ? "dark" : "light";
 
@@ -1070,43 +1066,104 @@ ${
   const frameHeight = "100%";
 
   if (viewMode === "code") {
+    const filePaths = Object.keys(normalizedFiles)
+      .filter((p) => normalizedFiles[p] != null)
+      .sort((a, b) => {
+        if (a === "/App.tsx") return -1;
+        if (b === "/App.tsx") return 1;
+        return a.localeCompare(b);
+      });
+    const activePath = filePaths.includes(selectedCodePath)
+      ? selectedCodePath
+      : filePaths[0] || "/App.tsx";
+    const activeContent = normalizedFiles[activePath] || "";
+    const isDarkCode = effectiveMode === "dark";
+
     return (
-      <SandpackProvider
-        template="react-ts"
-        theme={effectiveMode}
-        files={normalizedFiles}
-        customSetup={{
-          dependencies: {
-            "lucide-react": "0.453.0",
-            "three": "0.170.0",
-            "animejs": "3.2.2",
-            "react-aria-components": "1.5.0",
-          },
-        }}
+      <div
+        className={`w-full h-full min-h-0 flex rounded-xl border overflow-hidden ${
+          isDarkCode
+            ? "bg-zinc-950 border-zinc-800 text-zinc-100"
+            : "bg-white border-slate-200 text-slate-900"
+        }`}
       >
-        <div className="w-full h-full flex justify-center bg-slate-100 rounded-xl border border-slate-200 overflow-hidden">
+        <div
+          className={`w-48 sm:w-56 shrink-0 border-r overflow-y-auto p-2 space-y-0.5 ${
+            isDarkCode
+              ? "bg-zinc-900/70 border-zinc-800"
+              : "bg-slate-50 border-slate-200"
+          }`}
+        >
+          <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            Files ({filePaths.length})
+          </div>
+          {filePaths.map((fp) => {
+            const isActive = fp === activePath;
+            return (
+              <button
+                key={fp}
+                type="button"
+                onClick={() => setSelectedCodePath(fp)}
+                className={`w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-left text-[11px] font-mono truncate cursor-pointer transition ${
+                  isActive
+                    ? isDarkCode
+                      ? "bg-indigo-600/25 text-indigo-300 font-semibold"
+                      : "bg-indigo-50 text-indigo-700 font-semibold"
+                    : isDarkCode
+                      ? "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+                      : "text-slate-600 hover:bg-slate-200/60 hover:text-slate-900"
+                }`}
+              >
+                <FileCode2 className="w-3.5 h-3.5 shrink-0 opacity-70" />
+                <span className="truncate">{fp.replace(/^\//, "")}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col">
           <div
-            style={{ width: viewportWidth, transition: "width 200ms ease" }}
-            className="max-w-full"
+            className={`shrink-0 flex items-center justify-between px-3 py-2 border-b text-xs ${
+              isDarkCode
+                ? "bg-zinc-900/60 border-zinc-800"
+                : "bg-slate-50/80 border-slate-200"
+            }`}
           >
-            <SandpackLayout
-              style={{
-                height: frameHeight,
-                minHeight: "560px",
-                border: "none",
-                borderRadius: 0,
+            <span className="font-mono text-[11px] font-medium truncate">
+              {activePath}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(activeContent);
+                setCopiedCode(true);
+                setTimeout(() => setCopiedCode(false), 1500);
               }}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[11px] font-medium cursor-pointer transition ${
+                isDarkCode
+                  ? "border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
+                  : "border-slate-200 bg-white hover:bg-slate-100 text-slate-700"
+              }`}
             >
-              <SandpackFileExplorer style={{ height: "100%" }} />
-              <SandpackCodeEditor
-                showTabs
-                showLineNumbers
-                style={{ height: "100%" }}
-              />
-            </SandpackLayout>
+              {copiedCode ? (
+                <>
+                  <Check className="w-3 h-3 text-emerald-500" />
+                  <span>Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3 h-3" />
+                  <span>Copy</span>
+                </>
+              )}
+            </button>
+          </div>
+          <div className="flex-1 min-h-0 overflow-auto p-4">
+            <pre className="font-mono text-[12px] leading-relaxed whitespace-pre tab-size-2 select-text">
+              <code>{activeContent}</code>
+            </pre>
           </div>
         </div>
-      </SandpackProvider>
+      </div>
     );
   }
 

@@ -585,12 +585,10 @@ export function parseLlmResponse(
       if (
         cleanedRaw &&
         !/^\{[\s\S]*\}$/.test(cleanedRaw) &&
-        !/<(?:file|search-replace)|<<<<<<<\s*SEARCH|export\s+(?:default|const|function)/i.test(
-          cleanedRaw
-        )
+        !/<(?:file|search-replace)|<<<<<<<\s*SEARCH/i.test(cleanedRaw)
       ) {
         return {
-          summary: cleanedRaw.replace(/<\/?(summary|reply|thought)>/gi, "").trim(),
+          summary: cleanedRaw.replace(/<\/?(summary|reply|thought|plan)>/gi, "").trim(),
           files: {},
           isChatOnly: true,
         };
