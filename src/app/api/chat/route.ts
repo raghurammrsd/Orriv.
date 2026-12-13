@@ -326,9 +326,18 @@ export async function POST(req: NextRequest) {
       const encoder = new TextEncoder();
       const stream = new ReadableStream({
         async start(controller) {
+          let closed = false;
           const emit = (payload: unknown) => {
-            controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+            if (closed) return;
+            try {
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+            } catch {
+              closed = true;
+            }
           };
+          const heartbeat = setInterval(() => {
+            emit({ type: "ping" });
+          }, 4000);
           try {
             const isInitialBuild =
               !body.currentFiles || Object.keys(body.currentFiles).length === 0;
@@ -473,12 +482,24 @@ export async function POST(req: NextRequest) {
             );
             emit({ type: "done", result: finalResult });
           } catch (err) {
+            const errMsg =
+              err instanceof Error
+                ? err.message || "Generation failed"
+                : typeof err === "string"
+                  ? err
+                  : "Generation failed";
             emit({
               type: "error",
-              error: err instanceof Error ? err.message : "Generation failed",
+              error: errMsg,
             });
           } finally {
-            controller.close();
+            clearInterval(heartbeat);
+            closed = true;
+            try {
+              controller.close();
+            } catch {
+              // already closed
+            }
           }
         },
       });

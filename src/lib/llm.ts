@@ -302,7 +302,6 @@ export async function runArchitecturalPlanPass(params: {
               max_tokens: 2048,
               messages: [{ role: "user", content: plannerPrompt }],
             }),
-            signal: AbortSignal.timeout(22000),
           });
           if (!r.ok) continue;
           const j = (await r.json()) as {
@@ -334,7 +333,6 @@ export async function runArchitecturalPlanPass(params: {
               temperature: 0.7,
               messages: [{ role: "user", content: plannerPrompt }],
             }),
-            signal: AbortSignal.timeout(22000),
           });
           if (!r.ok) continue;
           const j = (await r.json()) as {

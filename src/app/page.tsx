@@ -542,12 +542,23 @@ export default function StudioPage() {
       setBuildStepIdx(0);
       return;
     }
-    setBuildStepIdx(0);
-    const id = setInterval(() => {
-      setBuildStepIdx((i) => (i < 3 ? i + 1 : i));
-    }, 4500);
-    return () => clearInterval(id);
-  }, [isGenerating]);
+    const s = (streamStatusText || "").toLowerCase();
+    if (s.includes("media engine")) {
+      setBuildStepIdx(3);
+    } else if (
+      s.includes("post-code") ||
+      s.includes("code gate") ||
+      s.includes("validating typescript") ||
+      s.includes("auto-repairing") ||
+      s.includes("craft gate")
+    ) {
+      setBuildStepIdx(2);
+    } else if (s.includes("builder") || s.includes("streaming code")) {
+      setBuildStepIdx(1);
+    } else {
+      setBuildStepIdx(0);
+    }
+  }, [isGenerating, streamStatusText]);
 
   useEffect(() => {
     try {
@@ -977,58 +988,70 @@ export default function StudioPage() {
           let latestPlan: string | null = null;
           setStreamArchitecturalPlan(null);
           setStreamingFiles([]);
+          const processSseBlock = (rawBlock: string) => {
+            const line = rawBlock.trim();
+            if (!line.startsWith("data:")) return;
+            let payload: {
+              type: string;
+              message?: string;
+              plan?: string;
+              chunk?: string;
+              result?: typeof data;
+              error?: string;
+            };
+            try {
+              payload = JSON.parse(line.slice(5).trim());
+            } catch {
+              return;
+            }
+            if (payload.type === "ping") return;
+            if (payload.type === "status" && payload.message) {
+              setStreamStatusText(payload.message);
+            } else if (payload.type === "plan" && payload.plan) {
+              latestPlan = payload.plan;
+              setStreamArchitecturalPlan(payload.plan);
+            } else if (payload.type === "chunk" && payload.chunk) {
+              streamedChars += payload.chunk.length;
+              streamRaw += payload.chunk;
+              const openTags = Array.from(
+                streamRaw.matchAll(/<(?:file|search-replace)\s+path=["']([^"']+)["']>/gi)
+              );
+              if (openTags.length > 0) {
+                const byPath = new Map<string, boolean>();
+                openTags.forEach((m, idx) => {
+                  const startIdx = (m.index ?? 0) + m[0].length;
+                  const closeFile = streamRaw.indexOf("</file>", startIdx);
+                  const closeSR = streamRaw.indexOf("</search-replace>", startIdx);
+                  const closeIdx =
+                    closeFile !== -1 && closeSR !== -1
+                      ? Math.min(closeFile, closeSR)
+                      : Math.max(closeFile, closeSR);
+                  const nextStart = openTags[idx + 1]?.index ?? streamRaw.length;
+                  const isDone = closeIdx !== -1 && closeIdx < nextStart;
+                  byPath.set(m[1], isDone);
+                });
+                setStreamingFiles(
+                  Array.from(byPath.entries()).map(([path, done]) => ({ path, done }))
+                );
+              }
+              setStreamStatusText(`Streaming code (${Math.round(streamedChars / 100) / 10}k chars)...`);
+            } else if (payload.type === "done" && payload.result) {
+              streamResult = payload.result;
+            } else if (payload.type === "error") {
+              throw new Error(payload.error || "Generation failed");
+            }
+          };
           while (true) {
             const { value, done } = await reader.read();
-            if (done) break;
+            if (done) {
+              if (buffer.trim()) processSseBlock(buffer);
+              break;
+            }
             buffer += decoder.decode(value, { stream: true });
             const lines = buffer.split("\n\n");
             buffer = lines.pop() || "";
             for (const block of lines) {
-              const line = block.trim();
-              if (!line.startsWith("data:")) continue;
-              const payload = JSON.parse(line.slice(5).trim()) as {
-                type: string;
-                message?: string;
-                plan?: string;
-                chunk?: string;
-                result?: typeof data;
-                error?: string;
-              };
-              if (payload.type === "status" && payload.message) {
-                setStreamStatusText(payload.message);
-              } else if (payload.type === "plan" && payload.plan) {
-                latestPlan = payload.plan;
-                setStreamArchitecturalPlan(payload.plan);
-              } else if (payload.type === "chunk" && payload.chunk) {
-                streamedChars += payload.chunk.length;
-                streamRaw += payload.chunk;
-                const openTags = Array.from(
-                  streamRaw.matchAll(/<(?:file|search-replace)\s+path=["']([^"']+)["']>/gi)
-                );
-                if (openTags.length > 0) {
-                  const byPath = new Map<string, boolean>();
-                  openTags.forEach((m, idx) => {
-                    const startIdx = (m.index ?? 0) + m[0].length;
-                    const closeFile = streamRaw.indexOf("</file>", startIdx);
-                    const closeSR = streamRaw.indexOf("</search-replace>", startIdx);
-                    const closeIdx =
-                      closeFile !== -1 && closeSR !== -1
-                        ? Math.min(closeFile, closeSR)
-                        : Math.max(closeFile, closeSR);
-                    const nextStart = openTags[idx + 1]?.index ?? streamRaw.length;
-                    const isDone = closeIdx !== -1 && closeIdx < nextStart;
-                    byPath.set(m[1], isDone);
-                  });
-                  setStreamingFiles(
-                    Array.from(byPath.entries()).map(([path, done]) => ({ path, done }))
-                  );
-                }
-                setStreamStatusText(`Streaming code (${Math.round(streamedChars / 100) / 10}k chars)...`);
-              } else if (payload.type === "done" && payload.result) {
-                streamResult = payload.result;
-              } else if (payload.type === "error") {
-                throw new Error(payload.error || "Generation failed");
-              }
+              processSseBlock(block);
             }
           }
           setStreamStatusText(null);
