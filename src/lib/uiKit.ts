@@ -1114,7 +1114,7 @@ export function Hero3DParallax({
           <p className="text-sm sm:text-base opacity-75 max-w-xl leading-relaxed">
             {subtitle}
           </p>
-          {actions && <div className="flex flex-wrap gap-3 pt-1">{actions}</div>}
+          {actions && <div className="flex flex-wrap gap-3 pt-1">{safeNode(actions)}</div>}
         </div>
         <div className="lg:col-span-6">{rightSlot}</div>
       </div>
@@ -1268,7 +1268,7 @@ export function ImageHero({
         <p style={{ color: "rgba(255, 255, 255, 0.88)" }} className="text-sm sm:text-base max-w-xl leading-relaxed">
           {subtitle}
         </p>
-        {actions && <div className="flex flex-wrap gap-3 pt-2">{actions}</div>}
+        {actions && <div className="flex flex-wrap gap-3 pt-2">{safeNode(actions)}</div>}
       </div>
     </section>
   );
@@ -5483,7 +5483,7 @@ export function HeroCentered({
       <p className="text-sm sm:text-base text-[var(--muted)] max-w-2xl mx-auto leading-relaxed">
         {subtitle}
       </p>
-      {actions && <div className="flex justify-center gap-3 pt-2">{actions}</div>}
+      {actions && <div className="flex justify-center gap-3 pt-2">{safeNode(actions)}</div>}
     </section>
   );
 }
