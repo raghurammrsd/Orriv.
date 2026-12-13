@@ -128,7 +128,7 @@ async function callProviderDirect(opts: {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(bodyPayload),
-        signal: AbortSignal.timeout(90000),
+        signal: AbortSignal.timeout(300000),
       });
       if (!r.ok || !r.body) {
         const errJson = (await r.json().catch(() => ({}))) as { error?: { message?: string } };
@@ -480,13 +480,13 @@ export async function runClientDirectPipeline(
 
   const buildModels = selectModelsForProviderTask(provider, taskTier, params.model);
   let usedModel = buildModels[0] || "auto";
-  let rawBuildText = "";
+  let parsed: LlmResponse | null = null;
   let lastErr: unknown;
 
   for (const m of buildModels) {
     try {
       usedModel = m;
-      rawBuildText = await callProviderDirect({
+      const rawBuildText = await callProviderDirect({
         provider,
         apiKey: key,
         model: m,
@@ -495,7 +495,30 @@ export async function runClientDirectPipeline(
         referenceImageDataUrl: params.referenceImageDataUrl,
         onChunk: params.onStreamProgress,
       });
-      if (rawBuildText.trim()) break;
+      if (!rawBuildText.trim()) continue;
+      try {
+        parsed = parseLlmResponse(rawBuildText, params.currentFiles);
+        break;
+      } catch (parseErr) {
+        const pm = parseErr instanceof Error ? parseErr.message : String(parseErr);
+        if (/did not include any <file>|files object/i.test(pm)) {
+          // Model stopped at <plan> or prose — nudge once to output actual <file> blocks
+          const nudgeRaw = await callProviderDirect({
+            provider,
+            apiKey: key,
+            model: m,
+            prompt: `${fullPrompt}\n\nIMPORTANT: Your previous attempt stopped before outputting <file> blocks. Output <summary> and complete <file path="/App.tsx"> (plus /types.ts and /mockData.ts) NOW.`,
+            temperature: 0.4,
+            referenceImageDataUrl: params.referenceImageDataUrl,
+            onChunk: params.onStreamProgress,
+          });
+          if (nudgeRaw.trim()) {
+            parsed = parseLlmResponse(nudgeRaw, params.currentFiles);
+            break;
+          }
+        }
+        throw parseErr;
+      }
     } catch (err) {
       lastErr = err;
       const msg = err instanceof Error ? err.message : String(err);
@@ -508,7 +531,7 @@ export async function runClientDirectPipeline(
     }
   }
 
-  if (!rawBuildText.trim()) {
+  if (!parsed) {
     const rawMsg = lastErr instanceof Error ? lastErr.message : String(lastErr || "");
     if (/\b(402|429)\b|insufficient_quota|exceeded.*quota|credit.*low|RESOURCE_EXHAUSTED|billing/i.test(rawMsg)) {
       throw new Error(
@@ -518,7 +541,6 @@ export async function runClientDirectPipeline(
     throw lastErr instanceof Error ? lastErr : new Error("Model returned empty response.");
   }
 
-  const parsed = parseLlmResponse(rawBuildText, params.currentFiles);
   if (parsed.isChatOnly) {
     return {
       ...parsed,

@@ -611,10 +611,14 @@ export function parseLlmResponse(
           }),
         };
       }
-      if (cleanedRaw && !/^\{[\s\S]*\}$/.test(cleanedRaw)) {
+      if (
+        cleanedRaw &&
+        !/^\{[\s\S]*\}$/.test(cleanedRaw) &&
+        !/<(?:plan|file|search-replace)|<<<<<<<\s*SEARCH/i.test(cleanedRaw)
+      ) {
         const cleanMsg =
           sumMatch?.[1]?.trim() ||
-          cleanedRaw.replace(/<\/?(summary|reply|thought|plan|file|search-replace)[^>]*>/gi, "").trim();
+          cleanedRaw.replace(/<\/?(summary|reply|thought)[^>]*>/gi, "").trim();
         if (cleanMsg) {
           return {
             summary: cleanMsg,
