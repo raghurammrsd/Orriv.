@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { transform } from "sucrase";
+import { KIT_PATHS } from "@/lib/prompts";
 import {
   detectProviderFromKey,
   discoverAccessibleModel,
@@ -220,7 +221,7 @@ function findFirstCompileError(
   }
   for (const [rawPath, source] of Object.entries(files)) {
     const path = rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
-    if (!/\.(tsx?|jsx?)$/.test(path)) continue;
+    if (KIT_PATHS.has(path) || !/\.(tsx?|jsx?)$/.test(path)) continue;
     try {
       transform(source, {
         transforms: ["typescript", "jsx", "imports"],
@@ -255,6 +256,7 @@ export async function POST(req: NextRequest) {
       screenshotDataUrl?: string;
       referenceImageDataUrl?: string;
       videoKeyframes?: string[];
+      architecturalPlan?: string;
       stream?: boolean;
       testConnection?: boolean;
     };
@@ -341,8 +343,8 @@ export async function POST(req: NextRequest) {
           try {
             const isInitialBuild =
               !body.currentFiles || Object.keys(body.currentFiles).length === 0;
-            let architecturalPlan = "";
-            if (isInitialBuild && !body.referenceImageDataUrl) {
+            let architecturalPlan = (body.architecturalPlan || "").trim();
+            if (!architecturalPlan && isInitialBuild && !body.referenceImageDataUrl) {
               emit({
                 type: "status",
                 message:
@@ -360,14 +362,14 @@ export async function POST(req: NextRequest) {
                 sitePlan: body.sitePlan || null,
                 prompt: (body.prompt || "").trim(),
               });
-              if (architecturalPlan) {
-                emit({ type: "plan", plan: architecturalPlan });
-                emit({
-                  type: "status",
-                  message:
-                    "Pre-Code UI/UX Gate: Validating routes, contrast & motion...",
-                });
-              }
+            }
+            if (architecturalPlan) {
+              emit({ type: "plan", plan: architecturalPlan });
+              emit({
+                type: "status",
+                message:
+                  "Pre-Code UI/UX Gate: Validating routes, contrast & motion...",
+              });
             }
             emit({
               type: "status",
@@ -515,7 +517,8 @@ export async function POST(req: NextRequest) {
     const isInitialBuildNonStream =
       !body.currentFiles || Object.keys(body.currentFiles).length === 0;
     const architecturalPlan =
-      isInitialBuildNonStream && !body.referenceImageDataUrl
+      (body.architecturalPlan || "").trim() ||
+      (isInitialBuildNonStream && !body.referenceImageDataUrl
         ? await runArchitecturalPlanPass({
             provider: body.provider || "auto",
             apiKey,
@@ -528,7 +531,7 @@ export async function POST(req: NextRequest) {
             sitePlan: body.sitePlan || null,
             prompt: body.prompt.trim(),
           })
-        : "";
+        : "");
 
     const result = await runByokLlm({
       provider: body.provider || "auto",

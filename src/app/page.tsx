@@ -950,7 +950,42 @@ export default function StudioPage() {
 
         const firstVideo = uploadedMedia.find((m) => m.kind === "video");
         const videoKeyframes = firstVideo ? videoKeyframesMap[firstVideo.key] || [] : [];
-        setStreamStatusText("Connecting to AI architect...");
+        const refImageUrl = uploadedMedia.find((m) => m.kind === "image")?.dataUrl || undefined;
+        let preComputedPlan = "";
+        if (!effectiveCurrentFiles && !refImageUrl) {
+          setStreamStatusText("Orriv Architect: Planning brand, pages & motion choreography...");
+          try {
+            const planRes = await fetch("/api/plan", {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                provider: "auto",
+                model: model || undefined,
+                buttonStyle: sitePlanOverride?.buttonStyle || buttonStyle,
+                deviceTarget: viewport as DeviceTarget,
+                mediaAssets: mediaMeta,
+                themeConfig: effectiveTheme,
+                sitePlan: sitePlanOverride || null,
+                prompt: text,
+              }),
+            });
+            if (planRes.ok) {
+              const planData = (await planRes.json()) as { architecturalPlan?: string };
+              if (planData.architecturalPlan?.trim()) {
+                preComputedPlan = planData.architecturalPlan.trim();
+                setStreamArchitecturalPlan(preComputedPlan);
+                setStreamStatusText("Pre-Code UI/UX Gate: Validating routes, contrast & motion...");
+              }
+            }
+          } catch {
+            // gracefully continue to /api/chat
+          }
+        }
+        setStreamStatusText(
+          preComputedPlan
+            ? "Orriv Builder: Executing architectural plan..."
+            : "Connecting to AI architect..."
+        );
 
         const res = await fetch("/api/chat", {
           method: "POST",
@@ -962,8 +997,9 @@ export default function StudioPage() {
             blueprintId: selectedBlueprint,
             deviceTarget: viewport as DeviceTarget,
             mediaAssets: mediaMeta,
-            referenceImageDataUrl: uploadedMedia.find((m) => m.kind === "image")?.dataUrl || undefined,
+            referenceImageDataUrl: refImageUrl,
             videoKeyframes,
+            architecturalPlan: preComputedPlan || undefined,
             stream: true,
             themeConfig: effectiveTheme,
             sitePlan: sitePlanOverride || null,
