@@ -331,13 +331,47 @@ export default function StudioPage() {
   const [showColorModal, setShowColorModal] = useState(false);
   const [showDesignMdModal, setShowDesignMdModal] = useState(false);
   const [selectedDesignMdId, setSelectedDesignMdId] = useState<string>("auto");
+  const [selectedDesignMdLabel, setSelectedDesignMdLabel] = useState<string>("Auto");
   const [customDesignMd, setCustomDesignMd] = useState<string>("");
+  const [designMdCatalog, setDesignMdCatalog] = useState<{ slug: string; name: string }[]>([]);
+  const [designMdSearch, setDesignMdSearch] = useState<string>("");
+  const [loadingDesignMdSlug, setLoadingDesignMdSlug] = useState<string | null>(null);
   const activeDesignMdText =
-    selectedDesignMdId === "custom"
+    selectedDesignMdId === "custom" || selectedDesignMdId.startsWith("gh:")
       ? customDesignMd.trim() || null
       : selectedDesignMdId === "auto"
         ? null
         : DESIGN_MD_PRESETS.find((p) => p.id === selectedDesignMdId)?.markdown || null;
+
+  useEffect(() => {
+    if (!showDesignMdModal || designMdCatalog.length > 0) return;
+    fetch("/api/design-md")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { brands?: { slug: string; name: string }[] } | null) => {
+        if (d?.brands && Array.isArray(d.brands)) {
+          setDesignMdCatalog(d.brands);
+        }
+      })
+      .catch(() => {});
+  }, [showDesignMdModal, designMdCatalog.length]);
+
+  const handleSelectRemoteDesignMd = async (slug: string, name: string) => {
+    setLoadingDesignMdSlug(slug);
+    try {
+      const res = await fetch(`/api/design-md?slug=${encodeURIComponent(slug)}`);
+      if (res.ok) {
+        const j = (await res.json()) as { markdown?: string };
+        if (j.markdown) {
+          setCustomDesignMd(j.markdown);
+          setSelectedDesignMdId(`gh:${slug}`);
+          setSelectedDesignMdLabel(name);
+          setShowDesignMdModal(false);
+        }
+      }
+    } finally {
+      setLoadingDesignMdSlug(null);
+    }
+  };
 
   const [keys, setKeys] = useState<Partial<Record<LlmProvider, string>>>({});
   const [activeScreen, setActiveScreen] = useState<"dashboard" | "builder">(
@@ -4074,7 +4108,9 @@ export default function StudioPage() {
                     ? "Auto"
                     : selectedDesignMdId === "custom"
                       ? "Custom"
-                      : DESIGN_MD_PRESETS.find((p) => p.id === selectedDesignMdId)?.name.split(" ")[0] || "Set"}
+                      : selectedDesignMdId.startsWith("gh:")
+                        ? selectedDesignMdLabel
+                        : DESIGN_MD_PRESETS.find((p) => p.id === selectedDesignMdId)?.name.split(" ")[0] || "Set"}
                 </span>
               </button>
 
@@ -5211,6 +5247,7 @@ export default function StudioPage() {
                   type="button"
                   onClick={() => {
                     setSelectedDesignMdId("auto");
+                    setSelectedDesignMdLabel("Auto");
                     setShowDesignMdModal(false);
                   }}
                   className={`px-3 py-2 rounded-xl border text-left text-xs font-semibold cursor-pointer transition ${
@@ -5221,6 +5258,15 @@ export default function StudioPage() {
                 >
                   Auto (AI Creates /DESIGN.md)
                 </button>
+                <div className="flex items-center gap-2 flex-1 min-w-[200px] max-w-sm">
+                  <input
+                    type="text"
+                    value={designMdSearch}
+                    onChange={(e) => setDesignMdSearch(e.target.value)}
+                    placeholder={`Search ${designMdCatalog.length || 134}+ brand DESIGN.md systems...`}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
                 <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 cursor-pointer">
                   <span>Upload .md File</span>
                   <input
@@ -5235,6 +5281,7 @@ export default function StudioPage() {
                         if (typeof reader.result === "string") {
                           setCustomDesignMd(reader.result);
                           setSelectedDesignMdId("custom");
+                          setSelectedDesignMdLabel("Custom");
                         }
                       };
                       reader.readAsText(file);
@@ -5243,46 +5290,100 @@ export default function StudioPage() {
                 </label>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {DESIGN_MD_PRESETS.map((preset) => {
-                  const active = selectedDesignMdId === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedDesignMdId(preset.id);
-                        setShowDesignMdModal(false);
-                      }}
-                      className={`p-3 rounded-xl border text-left transition cursor-pointer space-y-1.5 ${
-                        active
-                          ? "border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-600"
-                          : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-900 truncate">
-                          {preset.name}
-                        </span>
-                        <span className="flex -space-x-1 shrink-0">
-                          {preset.swatches.map((hex, i) => (
-                            <span
-                              key={i}
-                              className="w-3 h-3 rounded-full border border-black/15"
-                              style={{ backgroundColor: hex }}
-                            />
-                          ))}
-                        </span>
-                      </div>
-                      <div className="text-[10px] font-medium text-indigo-700">
-                        {preset.category} · {preset.mode}
-                      </div>
-                      <p className="text-[11px] text-slate-500 line-clamp-2 leading-snug">
-                        {preset.tagline}
-                      </p>
-                    </button>
-                  );
-                })}
+              {designMdCatalog.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
+                      Live VoltAgent/awesome-design-md Catalog ({designMdCatalog.length} Brands)
+                    </span>
+                    {loadingDesignMdSlug && (
+                      <span className="text-[11px] text-slate-500">
+                        Loading {loadingDesignMdSlug}/DESIGN.md...
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 max-h-44 overflow-y-auto p-2 rounded-xl border border-slate-200 bg-slate-50/70">
+                    {designMdCatalog
+                      .filter((b) => {
+                        const q = designMdSearch.trim().toLowerCase();
+                        return !q || b.slug.includes(q) || b.name.toLowerCase().includes(q);
+                      })
+                      .map((b) => {
+                        const active = selectedDesignMdId === `gh:${b.slug}`;
+                        return (
+                          <button
+                            key={b.slug}
+                            type="button"
+                            disabled={loadingDesignMdSlug !== null}
+                            onClick={() => void handleSelectRemoteDesignMd(b.slug, b.name)}
+                            className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium cursor-pointer transition ${
+                              active
+                                ? "bg-indigo-600 border-indigo-600 text-white"
+                                : "bg-white hover:bg-indigo-50 border-slate-200 text-slate-800"
+                            }`}
+                          >
+                            {loadingDesignMdSlug === b.slug ? "..." : b.name}
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Instant Built-In Presets
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {DESIGN_MD_PRESETS.filter((preset) => {
+                    const q = designMdSearch.trim().toLowerCase();
+                    return (
+                      !q ||
+                      preset.name.toLowerCase().includes(q) ||
+                      preset.category.toLowerCase().includes(q) ||
+                      preset.tagline.toLowerCase().includes(q)
+                    );
+                  }).map((preset) => {
+                    const active = selectedDesignMdId === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedDesignMdId(preset.id);
+                          setSelectedDesignMdLabel(preset.name);
+                          setShowDesignMdModal(false);
+                        }}
+                        className={`p-3 rounded-xl border text-left transition cursor-pointer space-y-1.5 ${
+                          active
+                            ? "border-indigo-600 bg-indigo-50/70 ring-1 ring-indigo-600"
+                            : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-slate-900 truncate">
+                            {preset.name}
+                          </span>
+                          <span className="flex -space-x-1 shrink-0">
+                            {preset.swatches.map((hex, i) => (
+                              <span
+                                key={i}
+                                className="w-3 h-3 rounded-full border border-black/15"
+                                style={{ backgroundColor: hex }}
+                              />
+                            ))}
+                          </span>
+                        </div>
+                        <div className="text-[10px] font-medium text-indigo-700">
+                          {preset.category} · {preset.mode}
+                        </div>
+                        <p className="text-[11px] text-slate-500 line-clamp-2 leading-snug">
+                          {preset.tagline}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="pt-2 border-t border-slate-200 space-y-2">
