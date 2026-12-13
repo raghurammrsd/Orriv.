@@ -3944,7 +3944,7 @@ export default function StudioPage() {
           )}
 
           {/* Live Preview, Code, Quality Inspector OR Pre-Generation Color Studio */}
-          {currentFiles && viewMode === "quality" && (
+          {currentFiles && viewMode === "quality" ? (
             <div className="space-y-3 flex-1 min-h-0 overflow-y-auto pr-1">
               {domAudit &&
                 (domAudit.hasHorizontalOverflow ||
@@ -4031,8 +4031,7 @@ export default function StudioPage() {
               }}
             />
             </div>
-          )}
-          {currentFiles && viewMode === "code" && showCodeDiff && activeVersionIdx > 0 ? (
+          ) : currentFiles && viewMode === "code" && showCodeDiff && activeVersionIdx > 0 ? (
             (() => {
               const prevFiles = versions[activeVersionIdx - 1]?.files || {};
               const allPaths = Array.from(
@@ -4099,7 +4098,7 @@ export default function StudioPage() {
                 </div>
               );
             })()
-          ) : currentFiles && viewMode !== "quality" ? (
+          ) : currentFiles ? (
             <div
               className={
                 visualEditMode && viewMode === "preview"
