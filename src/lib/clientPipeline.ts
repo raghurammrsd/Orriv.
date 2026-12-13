@@ -128,6 +128,7 @@ async function callProviderDirect(opts: {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(bodyPayload),
+        signal: AbortSignal.timeout(90000),
       });
       if (!r.ok || !r.body) {
         const errJson = (await r.json().catch(() => ({}))) as { error?: { message?: string } };
@@ -142,10 +143,10 @@ async function callProviderDirect(opts: {
         const { value, done } = await reader.read();
         if (done) break;
         buf += decoder.decode(value, { stream: true });
-        const events = buf.split("\n\n");
-        buf = events.pop() || "";
-        for (const ev of events) {
-          const line = ev.trim();
+        const lines = buf.split(/\r?\n/);
+        buf = lines.pop() || "";
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
           if (!line.startsWith("data:")) continue;
           try {
             const j = JSON.parse(line.slice(5).trim()) as {
@@ -175,7 +176,7 @@ async function callProviderDirect(opts: {
         }
       }
       onChunk(rawText);
-      return rawText;
+      if (rawText.trim()) return rawText;
     }
 
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
