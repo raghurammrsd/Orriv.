@@ -352,6 +352,7 @@ export async function POST(req: NextRequest) {
                 prompt: (body.prompt || "").trim(),
               });
               if (architecturalPlan) {
+                emit({ type: "plan", plan: architecturalPlan });
                 emit({
                   type: "status",
                   message:
@@ -455,7 +456,10 @@ export async function POST(req: NextRequest) {
                 // keep validated files
               }
             }
-            const finalResult = gate1Result;
+            const finalResult = {
+              ...gate1Result,
+              architecturalPlan: architecturalPlan || undefined,
+            };
             emit({ type: "status", message: "Orriv Media Engine: Resolving photography..." });
             finalResult.files = await resolveImageSearchCallsInFiles(
               finalResult.files,
@@ -583,7 +587,10 @@ export async function POST(req: NextRequest) {
       }
     );
 
-    return NextResponse.json(upgradedResult);
+    return NextResponse.json({
+      ...upgradedResult,
+      architecturalPlan: architecturalPlan || undefined,
+    });
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Failed to generate app.";

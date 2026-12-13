@@ -579,6 +579,44 @@ export default function VisualEditorPanel({
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
+              <div className="flex flex-wrap gap-1">
+                {[
+                  {
+                    label: "Add scroll reveal",
+                    prompt:
+                      "Wrap cards and headings in Reveal and StaggerGrid with smooth scroll-triggered motion.",
+                  },
+                  {
+                    label: "Switch to Bento grid",
+                    prompt:
+                      "Redesign this section using BentoGrid and BentoCard with asymmetric spans and crisp spacing.",
+                  },
+                  {
+                    label: "Refine typography",
+                    prompt:
+                      "Upgrade typography hierarchy with editorial sans + italic serif accent and generous whitespace.",
+                  },
+                  {
+                    label: "Interactive rows",
+                    prompt:
+                      "Convert this section into InteractiveIndexRows with hairline borders and hover accent motion.",
+                  },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    disabled={isGenerating}
+                    onClick={() => {
+                      onRedesignSection(aiSectionTarget, preset.prompt);
+                      setAiSectionTarget(null);
+                      setAiSectionInstruction("");
+                    }}
+                    className="px-2 py-0.5 rounded-full border border-indigo-200 bg-white hover:bg-indigo-100 text-[10px] font-medium text-indigo-700 transition cursor-pointer disabled:opacity-40"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
               <textarea
                 rows={2}
                 value={aiSectionInstruction}

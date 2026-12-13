@@ -5114,6 +5114,229 @@ export function InteractiveIndexRows({
   );
 }
 
+export function EditorialSplitHero({
+  eyebrow,
+  headlineLead,
+  headlineItalic,
+  headlineEnd,
+  subtitle,
+  primaryAction,
+  secondaryAction,
+  imageUrl,
+  imageAlt = "Editorial showcase",
+  calloutTitle = "Progress, by design.",
+  onCalloutClick,
+  className = "",
+}: {
+  eyebrow?: string;
+  headlineLead: string;
+  headlineItalic?: string;
+  headlineEnd?: string;
+  subtitle?: string;
+  primaryAction?: { label: string; onClick?: () => void };
+  secondaryAction?: { label: string; onClick?: () => void };
+  imageUrl: string;
+  imageAlt?: string;
+  calloutTitle?: string;
+  onCalloutClick?: () => void;
+  className?: string;
+}) {
+  return (
+    <section
+      className={cn(
+        "relative py-16 md:py-24 px-5 md:px-10 max-w-7xl mx-auto",
+        className
+      )}
+    >
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
+        <div className="lg:col-span-6 min-w-0">
+          {eyebrow ? (
+            <div className="inline-flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.2em] text-[var(--muted)] mb-6">
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
+              <span>{eyebrow}</span>
+            </div>
+          ) : null}
+          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-tight leading-[1.06] text-[var(--text)]">
+            {headlineLead}{" "}
+            {headlineItalic ? (
+              <span
+                className="italic font-normal text-[var(--accent)]"
+                style={{ fontFamily: "'Playfair Display', 'Cormorant Garamond', Georgia, serif" }}
+              >
+                {headlineItalic}
+              </span>
+            ) : null}{" "}
+            {headlineEnd || ""}
+          </h1>
+          {subtitle ? (
+            <p className="mt-6 text-base md:text-lg text-[var(--muted)] max-w-xl leading-relaxed">
+              {subtitle}
+            </p>
+          ) : null}
+          {(primaryAction || secondaryAction) ? (
+            <div className="mt-9 flex flex-wrap items-center gap-4">
+              {primaryAction ? (
+                <button
+                  type="button"
+                  onClick={primaryAction.onClick}
+                  className="inline-flex items-center gap-3 px-6 py-3.5 text-xs font-semibold uppercase tracking-widest bg-[var(--primary)] text-[var(--primary-fg)] hover:opacity-90 transition-opacity"
+                >
+                  <span>{primaryAction.label}</span>
+                  <span>↗</span>
+                </button>
+              ) : null}
+              {secondaryAction ? (
+                <button
+                  type="button"
+                  onClick={secondaryAction.onClick}
+                  className="inline-flex items-center gap-3 px-6 py-3.5 text-xs font-semibold uppercase tracking-widest border border-[var(--border)] text-[var(--text)] hover:bg-[var(--surface)] transition-colors"
+                >
+                  <span>{secondaryAction.label}</span>
+                  <span>↗</span>
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+
+        <div className="lg:col-span-6 relative min-w-0">
+          <span
+            aria-hidden="true"
+            className="hidden sm:block absolute -top-5 -right-3 text-lg font-mono text-[var(--accent)] select-none"
+          >
+            +
+          </span>
+          <div className="relative border border-[var(--border)] p-3 bg-[var(--surface)]">
+            <div className="aspect-[4/4.3] w-full overflow-hidden bg-[var(--bg)]">
+              <img
+                src={imageUrl}
+                alt={imageAlt}
+                className="w-full h-full object-cover transition-transform duration-700 hover:scale-[1.03]"
+                onError={(e) => {
+                  e.currentTarget.style.display = "none";
+                }}
+              />
+            </div>
+          </div>
+          {calloutTitle ? (
+            <button
+              type="button"
+              onClick={onCalloutClick}
+              className="group relative sm:absolute sm:-bottom-6 sm:-left-6 mt-4 sm:mt-0 w-full sm:w-52 bg-[var(--bg)] border border-[var(--border)] p-5 text-left shadow-xl transition-transform duration-300 hover:-translate-y-1"
+            >
+              <div className="flex justify-end mb-4 text-sm text-[var(--text)] transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5">
+                ↗
+              </div>
+              <p className="text-sm font-medium leading-snug text-[var(--text)]">
+                {calloutTitle}
+              </p>
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function CaseStudyShowcase({
+  items = [],
+  className = "",
+}: {
+  items: {
+    id?: string;
+    category?: string;
+    year?: string;
+    title: string;
+    summary: string;
+    metricLabel?: string;
+    metricValue?: string;
+    imageUrl: string;
+    ctaLabel?: string;
+    onSelect?: () => void;
+  }[];
+  className?: string;
+}) {
+  const list = Array.isArray(items) ? items : [];
+  return (
+    <div className={cn("space-y-16 md:space-y-24", className)}>
+      {list.map((item, idx) => {
+        const reversed = idx % 2 === 1;
+        return (
+          <div
+            key={item.id || idx}
+            className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center"
+          >
+            <div
+              className={cn(
+                "lg:col-span-7 overflow-hidden border border-[var(--border)] bg-[var(--surface)]",
+                reversed ? "lg:order-2" : ""
+              )}
+            >
+              <div className="aspect-[16/10] w-full overflow-hidden">
+                <img
+                  src={item.imageUrl}
+                  alt={item.title}
+                  className="w-full h-full object-cover transition-transform duration-700 hover:scale-[1.03]"
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
+                />
+              </div>
+            </div>
+            <div
+              className={cn(
+                "lg:col-span-5 min-w-0",
+                reversed ? "lg:order-1" : ""
+              )}
+            >
+              {(item.category || item.year) ? (
+                <div className="flex items-center gap-3 mb-4 text-[11px] font-mono uppercase tracking-[0.18em] text-[var(--muted)]">
+                  {item.category ? (
+                    <span className="px-2.5 py-1 bg-[var(--surface)] border border-[var(--border)]">
+                      {item.category}
+                    </span>
+                  ) : null}
+                  {item.year ? <span>{item.year}</span> : null}
+                </div>
+              ) : null}
+              <h3 className="text-2xl md:text-3xl font-semibold tracking-tight text-[var(--text)] leading-tight">
+                {item.title}
+              </h3>
+              <p className="mt-4 text-sm md:text-base text-[var(--muted)] leading-relaxed">
+                {item.summary}
+              </p>
+              {item.metricValue ? (
+                <div className="mt-6 p-4 bg-[var(--surface)] border border-[var(--border)]">
+                  {item.metricLabel ? (
+                    <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--muted)] mb-1">
+                      {item.metricLabel}
+                    </div>
+                  ) : null}
+                  <div className="text-base md:text-lg font-semibold text-[var(--text)]">
+                    {item.metricValue}
+                  </div>
+                </div>
+              ) : null}
+              {item.ctaLabel ? (
+                <button
+                  type="button"
+                  onClick={item.onSelect}
+                  className="group mt-6 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-[var(--text)] hover:text-[var(--accent)] transition-colors"
+                >
+                  <span>{item.ctaLabel}</span>
+                  <span className="inline-block transition-transform duration-300 group-hover:translate-x-1.5">
+                    →
+                  </span>
+                </button>
+              ) : null}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function GlassNavbar({
   logo,
   links = [],

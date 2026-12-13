@@ -344,6 +344,9 @@ export default function StudioPage() {
   const [uploadedMedia, setUploadedMedia] = useState<UploadedMediaAsset[]>([]);
   const [videoKeyframesMap, setVideoKeyframesMap] = useState<Record<string, string[]>>({});
   const [streamStatusText, setStreamStatusText] = useState<string | null>(null);
+  const [streamArchitecturalPlan, setStreamArchitecturalPlan] = useState<string | null>(null);
+  const [streamPlanExpanded, setStreamPlanExpanded] = useState(false);
+  const [expandedPlanMsgId, setExpandedPlanMsgId] = useState<string | null>(null);
   const [streamingFiles, setStreamingFiles] = useState<
     { path: string; done: boolean }[]
   >([]);
@@ -971,6 +974,8 @@ export default function StudioPage() {
           let streamedChars = 0;
           let streamRaw = "";
           let streamResult: typeof data | null = null;
+          let latestPlan: string | null = null;
+          setStreamArchitecturalPlan(null);
           setStreamingFiles([]);
           while (true) {
             const { value, done } = await reader.read();
@@ -984,12 +989,16 @@ export default function StudioPage() {
               const payload = JSON.parse(line.slice(5).trim()) as {
                 type: string;
                 message?: string;
+                plan?: string;
                 chunk?: string;
                 result?: typeof data;
                 error?: string;
               };
               if (payload.type === "status" && payload.message) {
                 setStreamStatusText(payload.message);
+              } else if (payload.type === "plan" && payload.plan) {
+                latestPlan = payload.plan;
+                setStreamArchitecturalPlan(payload.plan);
               } else if (payload.type === "chunk" && payload.chunk) {
                 streamedChars += payload.chunk.length;
                 streamRaw += payload.chunk;
@@ -1023,9 +1032,13 @@ export default function StudioPage() {
             }
           }
           setStreamStatusText(null);
+          setStreamArchitecturalPlan(null);
           setStreamingFiles([]);
           if (!streamResult) throw new Error("Stream ended without a result.");
           data = streamResult;
+          if (latestPlan && !(data as { architecturalPlan?: string }).architecturalPlan) {
+            (data as { architecturalPlan?: string }).architecturalPlan = latestPlan;
+          }
         } else {
           data = await res.json();
         }
@@ -1107,6 +1120,7 @@ export default function StudioPage() {
         role: "assistant",
         content: data.summary || "App updated.",
         filesChanged: Object.keys(returnedFiles),
+        architecturalPlan: (data as { architecturalPlan?: string }).architecturalPlan,
         timestamp: Date.now(),
       };
       setMessages((prev) => [...prev, assistantMsg]);
@@ -2625,6 +2639,51 @@ export default function StudioPage() {
                         <div className="text-[12.5px] font-medium text-slate-900 leading-snug break-words whitespace-pre-wrap">
                           {msg.content}
                         </div>
+                        {msg.architecturalPlan && (() => {
+                          const hexes = Array.from(
+                            new Set(msg.architecturalPlan.match(/#[0-9a-fA-F]{6}\b/g) || [])
+                          ).slice(0, 6);
+                          const isPlanOpen = expandedPlanMsgId === msg.id;
+                          return (
+                            <div className="rounded-xl border border-indigo-200/80 bg-white/90 overflow-hidden">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedPlanMsgId((prev) =>
+                                    prev === msg.id ? null : msg.id
+                                  )
+                                }
+                                className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left hover:bg-indigo-50/50 transition cursor-pointer"
+                              >
+                                <span className="flex items-center gap-2 min-w-0">
+                                  <span className="text-[11px] font-semibold text-indigo-700 truncate">
+                                    Architectural Blueprint
+                                  </span>
+                                  {hexes.length > 0 && (
+                                    <span className="inline-flex items-center gap-1 shrink-0">
+                                      {hexes.map((h) => (
+                                        <span
+                                          key={h}
+                                          title={h}
+                                          className="w-2.5 h-2.5 rounded-full border border-black/10"
+                                          style={{ backgroundColor: h }}
+                                        />
+                                      ))}
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="text-[10px] font-medium text-slate-500 shrink-0">
+                                  {isPlanOpen ? "Hide ▴" : "View Plan ▾"}
+                                </span>
+                              </button>
+                              {isPlanOpen && (
+                                <div className="px-3 pb-3 pt-2 border-t border-indigo-100 text-[11px] text-slate-600 whitespace-pre-wrap leading-relaxed max-h-60 overflow-y-auto">
+                                  {msg.architecturalPlan}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
                         {msg.filesChanged && msg.filesChanged.length > 0 && (
                           <>
                             <div className="flex items-center gap-2 pt-0.5">
@@ -3120,6 +3179,46 @@ export default function StudioPage() {
                     {buildStepIdx + 1}/{BUILD_STEPS.length}
                   </span>
                 </div>
+                {streamArchitecturalPlan && (() => {
+                  const hexes = Array.from(
+                    new Set(streamArchitecturalPlan.match(/#[0-9a-fA-F]{6}\b/g) || [])
+                  ).slice(0, 6);
+                  return (
+                    <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/40 overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setStreamPlanExpanded((p) => !p)}
+                        className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-left hover:bg-indigo-50/70 transition cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <span className="text-[10.5px] font-semibold text-indigo-700 truncate">
+                            Architectural Blueprint (Gate Passed)
+                          </span>
+                          {hexes.length > 0 && (
+                            <span className="inline-flex items-center gap-1 shrink-0">
+                              {hexes.map((h) => (
+                                <span
+                                  key={h}
+                                  title={h}
+                                  className="w-2.5 h-2.5 rounded-full border border-black/10"
+                                  style={{ backgroundColor: h }}
+                                />
+                              ))}
+                            </span>
+                          )}
+                        </span>
+                        <span className="text-[10px] text-slate-500 shrink-0">
+                          {streamPlanExpanded ? "Hide ▴" : "View ▾"}
+                        </span>
+                      </button>
+                      {streamPlanExpanded && (
+                        <div className="px-2.5 pb-2.5 pt-1.5 border-t border-indigo-100 text-[10.5px] text-slate-600 whitespace-pre-wrap leading-relaxed max-h-48 overflow-y-auto">
+                          {streamArchitecturalPlan}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
                 {streamingFiles.length > 0 && (
                   <div className="flex flex-wrap gap-1 pt-0.5">
                     {streamingFiles.map((sf) => (
@@ -3484,6 +3583,23 @@ export default function StudioPage() {
                 </button>
               )}
 
+              {currentFiles && viewMode === "preview" && (
+                <button
+                  type="button"
+                  disabled={isRunningBrowserTest}
+                  onClick={() => {
+                    setIsRunningBrowserTest(true);
+                    visualBridgeRef.current?.({ type: "OPENBOLT_RUN_BROWSER_TEST" });
+                    setTimeout(() => setIsRunningBrowserTest(false), 4000);
+                  }}
+                  title="Run live DOM & screenshot Visual Self-QA check"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-medium text-slate-800 cursor-pointer disabled:opacity-50 transition"
+                >
+                  <Sparkles className="w-3 h-3 text-indigo-600" />
+                  <span>{isRunningBrowserTest ? "Scanning..." : "Visual QA"}</span>
+                </button>
+              )}
+
               {currentFiles && (
                 <button
                   onClick={() => {
@@ -3704,10 +3820,58 @@ export default function StudioPage() {
               <div
                 className={
                   visualEditMode && viewMode === "preview"
-                    ? "xl:col-span-8 h-full min-h-0 flex flex-col"
-                    : "flex-1 min-h-0 flex flex-col"
+                    ? "xl:col-span-8 h-full min-h-0 flex flex-col gap-2"
+                    : "flex-1 min-h-0 flex flex-col gap-2"
                 }
               >
+                {viewMode === "preview" &&
+                  domAudit &&
+                  (domAudit.hasHorizontalOverflow ||
+                    domAudit.brokenImages > 0 ||
+                    domAudit.unlabeledIconButtons > 0) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950 shrink-0">
+                      <span className="font-medium">
+                        Visual Self-QA:{" "}
+                        {[
+                          domAudit.hasHorizontalOverflow
+                            ? `overflow (${domAudit.scrollWidth}px > ${domAudit.viewportWidth}px)`
+                            : null,
+                          domAudit.brokenImages > 0
+                            ? `${domAudit.brokenImages} broken image(s)`
+                            : null,
+                          domAudit.unlabeledIconButtons > 0
+                            ? `${domAudit.unlabeledIconButtons} unlabeled icon button(s)`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isGenerating}
+                        onClick={() => {
+                          if (isGenerating) return;
+                          const issues: string[] = [];
+                          if (domAudit.hasHorizontalOverflow)
+                            issues.push(
+                              `horizontal overflow (${domAudit.scrollWidth}px > ${domAudit.viewportWidth}px)`
+                            );
+                          if (domAudit.brokenImages > 0)
+                            issues.push(`${domAudit.brokenImages} broken image(s)`);
+                          if (domAudit.unlabeledIconButtons > 0)
+                            issues.push(
+                              `${domAudit.unlabeledIconButtons} unlabeled icon button(s)`
+                            );
+                          void sendPrompt(
+                            `Auto-polish ONLY these live rendered DOM issues without removing features: ${issues.join(", ")}. Ensure zero horizontal overflow at 390px mobile, wrap wide tables in overflow-x-auto, use real IMAGE_SEARCH("2-4 words") photos, and add aria-label on icon buttons.`
+                          );
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        <Wrench className="w-3 h-3" /> Auto-Polish
+                      </button>
+                    </div>
+                  )}
                 <LiveAppPreview
                   files={currentFiles}
                   viewMode={viewMode === "code" ? "code" : "preview"}

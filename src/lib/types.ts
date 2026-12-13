@@ -248,6 +248,7 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   filesChanged?: string[];
+  architecturalPlan?: string;
   timestamp: number;
 }
 
