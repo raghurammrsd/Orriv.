@@ -1863,17 +1863,28 @@ export function CompareSlider({
   const [pos, setPos] = useState(50);
   return (
     <div className={cn("relative rounded-2xl border border-[var(--border)] overflow-hidden select-none", className)}>
-      <div className="w-full">{afterContent}</div>
-      <div
-        className="absolute inset-y-0 left-0 overflow-hidden border-r-2 border-[var(--primary)]"
-        style={{ width: pos + "%" }}
-      >
-        <div className="w-full h-full">{beforeContent}</div>
+      <div className="w-full h-full [&>img]:w-full [&>img]:h-full [&>img]:object-cover [&>img]:block">
+        {afterContent}
       </div>
-      <span className="absolute top-3 left-3 px-2 py-0.5 rounded bg-black/60 text-white text-[10px] font-semibold">
+      <div
+        className="absolute inset-0 overflow-hidden [&>img]:w-full [&>img]:h-full [&>img]:object-cover [&>img]:block"
+        style={{ clipPath: "inset(0 " + (100 - pos) + "% 0 0)" }}
+      >
+        {beforeContent}
+      </div>
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 w-0.5 bg-[var(--primary)] shadow-sm"
+        style={{ left: pos + "%" }}
+      >
+        <div className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-[var(--primary)] text-[var(--primary-fg)] flex items-center justify-center shadow-md text-[10px] font-bold">
+          ↔
+        </div>
+      </div>
+      <span className="absolute top-3 left-3 z-10 px-2.5 py-0.5 rounded bg-black/65 text-white text-[10px] font-semibold">
         {beforeLabel}
       </span>
-      <span className="absolute top-3 right-3 px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-fg)] text-[10px] font-semibold">
+      <span className="absolute top-3 right-3 z-10 px-2.5 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-fg)] text-[10px] font-semibold">
         {afterLabel}
       </span>
       <input
@@ -1883,7 +1894,7 @@ export function CompareSlider({
         value={pos}
         onChange={(e) => setPos(Number(e.target.value))}
         aria-label="Comparison slider"
-        className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize"
+        className="absolute inset-0 z-20 w-full h-full opacity-0 cursor-ew-resize"
       />
     </div>
   );
