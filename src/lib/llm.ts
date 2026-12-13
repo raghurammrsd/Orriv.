@@ -225,6 +225,7 @@ export async function runArchitecturalPlanPass(params: {
   mediaAssets?: { key: string; kind: "image" | "video" }[];
   themeConfig?: ThemeConfig | null;
   sitePlan?: SitePlanBrief | null;
+  conversationHistory?: { role: "user" | "assistant"; content: string }[];
   prompt: string;
 }): Promise<string> {
   const trimmed = params.prompt.trim();
@@ -253,6 +254,7 @@ export async function runArchitecturalPlanPass(params: {
     mediaAssets: params.mediaAssets || [],
     themeConfig: params.themeConfig || null,
     sitePlan: params.sitePlan || null,
+    conversationHistory: params.conversationHistory,
   });
 
   try {

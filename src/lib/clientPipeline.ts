@@ -353,7 +353,21 @@ export async function runClientDirectPipeline(
   const provider = rawProvider;
   const isInitial = !params.currentFiles || Object.keys(params.currentFiles).length === 0;
   const useCompact = shouldUseCompactContext(provider, params.model);
-  const trimmedPrompt = params.prompt.trim();
+  const rawTrimmedPrompt = params.prompt.trim();
+  const isShortNudge =
+    rawTrimmedPrompt.length <= 28 &&
+    /^(continue|go on|keep going|finish|proceed|try again|retry|bro\b|why\b|do it|build it)/i.test(
+      rawTrimmedPrompt
+    );
+  const lastSubstantiveUserMsg =
+    isInitial && isShortNudge && params.conversationHistory?.length
+      ? [...params.conversationHistory]
+          .reverse()
+          .find((m) => m.role === "user" && m.content.trim().length > 28)?.content
+      : undefined;
+  const trimmedPrompt = lastSubstantiveUserMsg
+    ? `${lastSubstantiveUserMsg.trim()} (Follow-up: ${rawTrimmedPrompt})`
+    : rawTrimmedPrompt;
   const hasRefImage = Boolean(params.referenceImageDataUrl?.startsWith("data:image/"));
   const wantsExactReplication =
     hasRefImage &&
@@ -400,6 +414,7 @@ export async function runClientDirectPipeline(
       mediaAssets: params.mediaAssets || [],
       themeConfig: params.themeConfig || null,
       sitePlan: params.sitePlan || null,
+      conversationHistory: params.conversationHistory,
     });
     const planModels = selectModelsForProviderTask(provider, "initial-build", params.model);
     for (const m of planModels.slice(0, 2)) {

@@ -339,6 +339,7 @@ export function buildArchitecturalPlannerPrompt(opts: {
   mediaAssets?: { key: string; kind: "image" | "video" }[];
   themeConfig?: ThemeConfig | null;
   sitePlan?: SitePlanBrief | null;
+  conversationHistory?: { role: "user" | "assistant"; content: string }[];
 }): string {
   const {
     userPrompt,
@@ -349,6 +350,7 @@ export function buildArchitecturalPlannerPrompt(opts: {
     mediaAssets = [],
     themeConfig = null,
     sitePlan = null,
+    conversationHistory = [],
   } = opts;
 
   const designSpec = orchestrateDesignSpec({
@@ -398,7 +400,14 @@ OUTPUT FORMAT (strictly concise, high-signal, no TSX code):
 4. COHESIVE PHOTOGRAPHY PLAN: List 4-6 IMAGE_SEARCH("2-4 words") queries all sharing ONE lighting/color-temperature mood matching the palette.
 5. INTERACTIVE & DATA PLAN: Specify realistic mockData items, filters, modals/drawers, and forms.
 
-User Request: "${userPrompt}"`;
+${
+  conversationHistory.length > 0
+    ? `RECENT CONVERSATION CONTEXT:\n${conversationHistory
+        .slice(-4)
+        .map((m) => `- ${m.role.toUpperCase()}: ${m.content.slice(0, 320)}`)
+        .join("\n")}\n\n`
+    : ""
+}User Request: "${userPrompt}"`;
 }
 
 export function validateAndPatchArchitecturalPlan(

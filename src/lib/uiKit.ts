@@ -21,6 +21,17 @@ export function safeNode(val: unknown): React.ReactNode {
   if (Array.isArray(val)) return val.map((v, i) => <React.Fragment key={i}>{safeNode(v)}</React.Fragment>);
   if (typeof val === "object") {
     const o = val as Record<string, unknown>;
+    if (typeof o.label === "string" && typeof o.onClick === "function") {
+      return (
+        <button
+          type="button"
+          onClick={o.onClick as () => void}
+          className="px-4 py-2 rounded-lg text-xs font-semibold bg-[var(--primary)] text-[var(--primary-fg)] hover:opacity-90 transition cursor-pointer"
+        >
+          {o.label}
+        </button>
+      );
+    }
     return String(o.label ?? o.text ?? o.title ?? o.name ?? o.value ?? "");
   }
   return String(val);
@@ -5350,7 +5361,7 @@ export function GlassNavbar({
   return (
     <nav className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg)]/85 text-[var(--text)] backdrop-blur-md">
       <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
-        <div className="font-bold text-[var(--text)] flex items-center gap-2 min-w-0 truncate">{logo}</div>
+        <div className="font-bold text-[var(--text)] flex items-center gap-2 min-w-0 truncate">{safeNode(logo)}</div>
         <div className="hidden md:flex items-center gap-6">
           {links.map((l, i) => (
             <button
@@ -5364,7 +5375,7 @@ export function GlassNavbar({
           ))}
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          {actions}
+          {safeNode(actions)}
           {links.length > 0 && (
             <button
               type="button"

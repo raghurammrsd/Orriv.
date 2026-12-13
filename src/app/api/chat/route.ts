@@ -368,6 +368,7 @@ export async function POST(req: NextRequest) {
                 mediaAssets: body.mediaAssets || [],
                 themeConfig: body.themeConfig || null,
                 sitePlan: body.sitePlan || null,
+                conversationHistory: body.conversationHistory,
                 prompt: (body.prompt || "").trim(),
               });
             }
@@ -538,6 +539,7 @@ export async function POST(req: NextRequest) {
             mediaAssets: body.mediaAssets || [],
             themeConfig: body.themeConfig || null,
             sitePlan: body.sitePlan || null,
+            conversationHistory: body.conversationHistory,
             prompt: body.prompt.trim(),
           })
         : "");
