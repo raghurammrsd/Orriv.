@@ -4207,23 +4207,6 @@ export default function StudioPage() {
                 </button>
               )}
 
-              {currentFiles && viewMode === "preview" && (
-                <button
-                  type="button"
-                  disabled={isRunningBrowserTest}
-                  onClick={() => {
-                    setIsRunningBrowserTest(true);
-                    visualBridgeRef.current?.({ type: "OPENBOLT_RUN_BROWSER_TEST" });
-                    setTimeout(() => setIsRunningBrowserTest(false), 4000);
-                  }}
-                  title="Run live DOM & screenshot Visual Self-QA check"
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-medium text-slate-800 cursor-pointer disabled:opacity-50 transition"
-                >
-                  <Sparkles className="w-3 h-3 text-indigo-600" />
-                  <span>{isRunningBrowserTest ? "Scanning..." : "Visual QA"}</span>
-                </button>
-              )}
-
               {currentFiles && (
                 <button
                   onClick={() => {
