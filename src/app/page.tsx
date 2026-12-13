@@ -355,6 +355,22 @@ export default function StudioPage() {
       .catch(() => {});
   }, [showDesignMdModal, designMdCatalog.length]);
 
+  const applyDesignMdChoice = (id: string, label: string, markdown: string | null) => {
+    setSelectedDesignMdId(id);
+    setSelectedDesignMdLabel(label);
+    setShowDesignMdModal(false);
+    if (markdown && currentFiles && !isGenerating) {
+      void sendPrompt(
+        `Apply the "${label}" DESIGN.md design system across the existing website—updating /DESIGN.md, <theme> color tokens, typography, borders, and surface styling while preserving all pages, content, and interactive features.`,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        markdown
+      );
+    }
+  };
+
   const handleSelectRemoteDesignMd = async (slug: string, name: string) => {
     setLoadingDesignMdSlug(slug);
     try {
@@ -363,9 +379,7 @@ export default function StudioPage() {
         const j = (await res.json()) as { markdown?: string };
         if (j.markdown) {
           setCustomDesignMd(j.markdown);
-          setSelectedDesignMdId(`gh:${slug}`);
-          setSelectedDesignMdLabel(name);
-          setShowDesignMdModal(false);
+          applyDesignMdChoice(`gh:${slug}`, name, j.markdown);
         }
       }
     } finally {
@@ -968,7 +982,8 @@ export default function StudioPage() {
     themeOverride?: ThemeConfig,
     sitePlanOverride?: SitePlanBrief,
     projectNameOverride?: string,
-    projectIdOverride?: string
+    projectIdOverride?: string,
+    designMdOverride?: string
   ) => {
     const text = (textOverride ?? prompt).trim();
     if (!text || isGenerating) return;
@@ -1263,7 +1278,7 @@ export default function StudioPage() {
               unsplashKey: (keys as Record<string, string | undefined>).unsplash || undefined,
               pexelsKey: (keys as Record<string, string | undefined>).pexels || undefined,
               signal: abortController.signal,
-              designMd: activeDesignMdText || undefined,
+              designMd: designMdOverride || activeDesignMdText || undefined,
               onStatus: (msg) => {
                 setStreamStatusText(msg);
                 if (streamCheckpointRef.current) {
@@ -1345,7 +1360,7 @@ export default function StudioPage() {
                 mediaAssets: mediaMeta,
                 themeConfig: effectiveTheme,
                 sitePlan: sitePlanOverride || null,
-                designMd: activeDesignMdText || undefined,
+                designMd: designMdOverride || activeDesignMdText || undefined,
                 prompt: text,
               }),
             });
@@ -1390,7 +1405,7 @@ export default function StudioPage() {
             stream: true,
             themeConfig: effectiveTheme,
             sitePlan: sitePlanOverride || null,
-            designMd: activeDesignMdText || undefined,
+            designMd: designMdOverride || activeDesignMdText || undefined,
             prompt: effectivePromptText,
             currentFiles: effectiveCurrentFiles,
             conversationHistory: messages.slice(-6).map((m) => ({
@@ -5371,9 +5386,7 @@ export default function StudioPage() {
                         key={preset.id}
                         type="button"
                         onClick={() => {
-                          setSelectedDesignMdId(preset.id);
-                          setSelectedDesignMdLabel(preset.name);
-                          setShowDesignMdModal(false);
+                          applyDesignMdChoice(preset.id, preset.name, preset.markdown);
                         }}
                         className={`p-3 rounded-xl border text-left transition cursor-pointer space-y-1.5 ${
                           active
@@ -5430,8 +5443,7 @@ export default function StudioPage() {
                     type="button"
                     disabled={!customDesignMd.trim()}
                     onClick={() => {
-                      setSelectedDesignMdId("custom");
-                      setShowDesignMdModal(false);
+                      applyDesignMdChoice("custom", "Custom", customDesignMd.trim());
                     }}
                     className="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-semibold cursor-pointer"
                   >
