@@ -111,6 +111,15 @@ async function applyQualityParityPass(params: {
   const missingNavbar = !/GlassNavbar|SidebarLayout|<nav\b/i.test(appCode);
   const emptyImageHero = /<ImageHero\b(?![^>]*imageUrl\s*=)/i.test(appCode);
   const usesGenericHeroSplit = /<HeroSplit\b|<HeroCentered\b|<Hero3DParallax\b/i.test(appCode);
+  const promptWantsScrollMotion = /\b(scroll|motion|animation|animate|parallax|reveal|cinematic)\b/i.test(
+    body.prompt || ""
+  );
+  const combinedSource = Object.values(result.files).join("\n");
+  const missingScrollMotion =
+    promptWantsScrollMotion &&
+    !/<Reveal\b|<ScrollProgressBar\b|<ParallaxSection\b|<StaggerGrid\b|<HorizontalStoryTrack\b|anime\(/i.test(
+      combinedSource
+    );
   const needsUpgrade =
     !appCode ||
     appLines < 65 ||
@@ -118,6 +127,7 @@ async function applyQualityParityPass(params: {
     uiCount < 4 ||
     motionUiUxCount < 2 ||
     usesGenericHeroSplit ||
+    missingScrollMotion ||
     missingTheme ||
     missingNavbar ||
     emptyImageHero;

@@ -50,20 +50,22 @@ export function runCinematicMotionPlugin(
     };
   }
 
-  if (/\b(architecture|portfolio|agency|studio|fashion|hospitality|hotel|editorial)\b/i.test(lower)) {
+  if (/\b(architecture|portfolio|agency|studio|fashion|hospitality|hotel|editorial|consulting|advisory|business|enterprise|strategy)\b/i.test(lower)) {
     return {
       category: "editorial-showcase",
       intensity: "editorial",
       recommendedPrimitives: [
-        "SmoothScrollShell",
-        "HorizontalStoryTrack",
-        "ShaderImagePlane",
+        "ScrollProgressBar",
+        "Reveal",
+        "StaggerGrid",
+        "ParallaxSection",
         "KineticTypography",
-        "SVGPathReveal",
+        "ShaderImagePlane",
+        "HorizontalStoryTrack",
       ],
       directive: compactMode
-        ? "Cinematic Plugin (Editorial/Portfolio): Vary motion—choose either (A) HorizontalStoryTrack + ShaderImagePlane(effect='rgb'), OR (B) CompareSlider + GlareHover + SVGPathReveal + Reveal(variant='clip-reveal')."
-        : "Orriv Cinematic Plugin (Editorial/Portfolio): Pick a distinct editorial motion signature—do NOT repeat the same components every chat! Alternate between: (A) HorizontalStoryTrack + ShaderImagePlane(effect='rgb') + KineticTypography, OR (B) CompareSlider + Pin3DCard + SVGPathReveal + Reveal(variant='clip-reveal'|'slide-left').",
+        ? "Cinematic Plugin (Editorial/Business): Include <ScrollProgressBar />, wrap sections in <Reveal variant='fade-up'|'clip-reveal'>, use <StaggerGrid> for card rows and <ParallaxSection> or <ShaderImagePlane> for imagery."
+        : "Orriv Cinematic Plugin (Editorial/Business): Include <ScrollProgressBar /> at top, wrap every major section in <Reveal variant='fade-up'|'blur-in'|'clip-reveal'>, use <StaggerGrid> for service/project grids, <ParallaxSection> for media depth, and <KineticTypography> or <ShaderImagePlane> where fitting.",
     };
   }
 
