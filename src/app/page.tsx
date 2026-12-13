@@ -4254,157 +4254,91 @@ export default function StudioPage() {
                 }}
               />
 
-              {/* Orbital UI Stage */}
-              <div className="relative z-10 max-w-lg w-full space-y-6">
-                <div className="relative mx-auto w-64 h-44 flex items-center justify-center">
-                  <div
-                    className={`absolute inset-2 rounded-full border border-dashed border-indigo-300/80 ${
-                      isGenerating ? "animate-[spin_18s_linear_infinite]" : ""
-                    }`}
-                  />
-                  <div
-                    className={`absolute inset-6 rounded-full border border-slate-300/70 ${
-                      isGenerating ? "animate-[spin_12s_linear_infinite_reverse]" : ""
-                    }`}
-                  />
-                  <div className="relative w-52 rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-xl shadow-slate-900/5 space-y-3 text-left transition-transform duration-300 hover:-translate-y-1">
-                    <div className="flex items-center justify-between">
-                      <div className="flex gap-1">
-                        <span className="w-2 h-2 rounded-full bg-slate-300" />
-                        <span className="w-2 h-2 rounded-full bg-slate-300" />
-                        <span className="w-2 h-2 rounded-full bg-slate-300" />
-                      </div>
-                      <span className="text-[9px] font-mono px-2 py-0.5 rounded-full bg-slate-900 text-white font-semibold">
-                        LIVE PREVIEW
-                      </span>
-                    </div>
-                    <div className="space-y-1.5">
-                      <div className="h-2.5 w-3/4 rounded-full bg-slate-900/85 animate-pulse" />
-                      <div className="h-2 w-1/2 rounded-full bg-slate-200" />
-                    </div>
-                    <div className="grid grid-cols-3 gap-1.5 pt-1">
-                      <div className="h-10 rounded-lg bg-slate-100 border border-slate-200/80 animate-pulse" />
-                      <div className="h-10 rounded-lg bg-indigo-50 border border-indigo-100 animate-pulse" />
-                      <div className="h-10 rounded-lg bg-slate-100 border border-slate-200/80 animate-pulse" />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  {isGenerating && generatingProjectId === activeProjectId ? (
-                    <>
-                      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-[11px] font-semibold text-indigo-700">
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>
-                          {streamStatusText ||
-                            [
-                              "Designing architecture...",
-                              "Building modular components...",
-                              "Resolving topic photography...",
-                              "Applying final touches...",
-                            ][Math.min(3, buildStepIdx)]}
-                        </span>
-                      </div>
-                      <h2 className="text-2xl font-bold tracking-tight text-slate-950">
-                        Crafting Your Website
-                      </h2>
-                      <div className="flex items-end justify-center gap-2 h-10 pt-1" aria-hidden="true">
-                        {[
-                          { label: "Design", h: "h-5", delay: "0ms" },
-                          { label: "Layout", h: "h-7", delay: "150ms" },
-                          { label: "Craft", h: "h-9", delay: "300ms" },
-                          { label: "Media", h: "h-6", delay: "450ms" },
-                        ].map((pillar, idx) => (
-                          <div key={pillar.label} className="flex flex-col items-center gap-1">
-                            <div
-                              className={`w-3 rounded-full transition-all duration-700 ${
-                                idx <= buildStepIdx
-                                  ? "bg-gradient-to-t from-blue-600 to-indigo-500 animate-pulse"
-                                  : "bg-slate-200"
-                              } ${pillar.h}`}
-                              style={{ animationDelay: pillar.delay }}
-                            />
-                          </div>
-                        ))}
-                      </div>
-                      <div className="w-64 mx-auto h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 transition-all duration-1000 ease-out"
-                          style={{
-                            width: `${[16, 42, 70, 91][Math.min(3, buildStepIdx)]}%`,
-                          }}
-                        />
-                      </div>
-                      {(streamArchitecturalPlan || streamingFiles.length > 0) && (
-                        <div className="mt-3 mx-auto max-w-md rounded-xl border border-slate-200/90 bg-white/95 p-3 text-left shadow-sm space-y-2">
-                          {streamArchitecturalPlan && (() => {
-                            const hexes = Array.from(
-                              new Set(streamArchitecturalPlan.match(/#[0-9a-fA-F]{6}\b/g) || [])
-                            ).slice(0, 6);
-                            const excerpt = streamArchitecturalPlan
-                              .split("\n")
-                              .filter((l) => l.trim())
-                              .slice(0, 3)
-                              .join(" · ");
+              {/* Minimal Step Feed / Empty Preview Stage (GPU-free) */}
+              {isGenerating && generatingProjectId === activeProjectId ? (
+                <div className="relative z-10 max-w-md w-full text-left space-y-3">
+                  {(() => {
+                    const stepLabels = [
+                      "Designing architecture & bespoke palette",
+                      "Building modular multi-page components",
+                      "Resolving curated topic photography",
+                      "Running craft & quality gates",
+                    ];
+                    const activeIdx = Math.min(stepLabels.length - 1, buildStepIdx);
+                    const hexes = streamArchitecturalPlan
+                      ? Array.from(
+                          new Set(streamArchitecturalPlan.match(/#[0-9a-fA-F]{6}\b/g) || [])
+                        ).slice(0, 6)
+                      : [];
+                    return (
+                      <>
+                        <div className="space-y-2.5">
+                          {stepLabels.slice(0, activeIdx + 1).map((label, idx) => {
+                            const isCurrent = idx === activeIdx;
                             return (
-                              <div className="space-y-1.5">
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="text-[10.5px] font-semibold text-indigo-700 uppercase tracking-wider">
-                                    Live Blueprint
-                                  </span>
-                                  {hexes.length > 0 && (
-                                    <span className="inline-flex items-center gap-1">
-                                      {hexes.map((h) => (
-                                        <span
-                                          key={h}
-                                          title={h}
-                                          className="w-2.5 h-2.5 rounded-full border border-black/10"
-                                          style={{ backgroundColor: h }}
-                                        />
-                                      ))}
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="text-[11px] text-slate-600 line-clamp-2 leading-snug">
-                                  {excerpt}
-                                </p>
+                              <div
+                                key={label}
+                                className={
+                                  isCurrent
+                                    ? "text-[14px] font-medium text-slate-900 leading-relaxed"
+                                    : "text-[13.5px] text-slate-400 leading-relaxed"
+                                }
+                              >
+                                {isCurrent && streamStatusText ? streamStatusText : label}
                               </div>
                             );
-                          })()}
-                          {streamingFiles.length > 0 && (
-                            <div className="flex flex-wrap gap-1 pt-1 border-t border-slate-100">
-                              {streamingFiles.map((sf) => (
-                                <span
-                                  key={sf.path}
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono border ${
-                                    sf.done
-                                      ? "bg-emerald-50 border-emerald-200 text-emerald-700"
-                                      : "bg-blue-50 border-blue-200 text-blue-700"
-                                  }`}
-                                >
-                                  {sf.done ? "✓" : "⟳"} {sf.path}
-                                </span>
-                              ))}
-                            </div>
-                          )}
+                          })}
+                          <div className="text-[16px] tracking-[0.22em] text-slate-400 leading-none pt-0.5 select-none">
+                            ...
+                          </div>
                         </div>
-                      )}
-                      <p className="text-[11px] text-slate-500 font-medium pt-1">
-                        Live preview will render automatically once ready
-                      </p>
-                    </>
-                  ) : (
-                    <>
-                      <h2 className="text-2xl font-bold tracking-tight text-slate-950">
-                        Ready to Design &amp; Build
-                      </h2>
-                      <p className="text-xs text-slate-600 font-medium leading-relaxed max-w-sm mx-auto">
-                        Describe your website on the left or complete your brief to launch a live, interactive preview.
-                      </p>
-                    </>
-                  )}
+
+                        {(hexes.length > 0 || streamingFiles.length > 0) && (
+                          <div className="pt-3 border-t border-slate-200/70 space-y-2">
+                            {hexes.length > 0 && (
+                              <div className="flex items-center gap-1.5">
+                                {hexes.map((h) => (
+                                  <span
+                                    key={h}
+                                    title={h}
+                                    className="w-2.5 h-2.5 rounded-full border border-black/10"
+                                    style={{ backgroundColor: h }}
+                                  />
+                                ))}
+                              </div>
+                            )}
+                            {streamingFiles.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {streamingFiles.map((sf) => (
+                                  <span
+                                    key={sf.path}
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-mono border ${
+                                      sf.done
+                                        ? "bg-emerald-50/80 border-emerald-200/80 text-emerald-700"
+                                        : "bg-slate-100 border-slate-200 text-slate-700"
+                                    }`}
+                                  >
+                                    {sf.done ? "✓" : "·"} {sf.path}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
                 </div>
-              </div>
+              ) : (
+                <div className="relative z-10 max-w-md w-full space-y-2 text-center">
+                  <h2 className="text-xl font-semibold tracking-tight text-slate-900">
+                    Ready to Design &amp; Build
+                  </h2>
+                  <p className="text-xs text-slate-500 leading-relaxed max-w-sm mx-auto">
+                    Describe your website on the left or complete your brief to launch a live, interactive preview.
+                  </p>
+                </div>
+              )}
             </div>
           )}
         </section>
