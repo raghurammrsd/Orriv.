@@ -584,7 +584,11 @@ export async function runClientDirectPipeline(
     const hasConditionalPages =
       (combined.match(/(?:activePage|currentPage|activeView|route|page)\s*===/g)?.length || 0) >= 2 ||
       /switch\s*\(\s*(?:activePage|currentPage|activeView|route|page)\s*\)/i.test(combined);
-    const missingRoutes = hasManyNav && !hasConditionalPages;
+    const hasStubPages =
+      /\b(coming soon|under construction|page content goes here|placeholder page)\b/i.test(
+        combined
+      );
+    const missingRoutes = (hasManyNav && !hasConditionalPages) || hasStubPages;
 
     if (!appCode || appLines < 60 || usesGenericHero || missingMotion || missingRoutes) {
       params.onStatus("Post-Code UI/UX Gate: Auditing routing, motion & accessibility...");
@@ -595,7 +599,7 @@ export async function runClientDirectPipeline(
           `Polish and upgrade this website for "${trimmedPrompt}" using Orriv's UI/UX Pro Max & Motion Gate:
 1. Ensure <theme>{"mode":"light"|"dark","name":"...","tokens":{"bg":"#...","surface":"#...","primary":"#...","primaryFg":"#...","accent":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> is emitted with brand-authentic colors.
 2. Include <ScrollProgressBar />, wrap sections in <Reveal>, and compose at least 3 interactive/motion primitives from "./components/ui" (e.g., EditorialSplitHero, CaseStudyShowcase, InteractiveIndexRows, StaggerGrid, NumberTicker, Marquee, ParallaxSection, BentoGrid, Choreographed3DStage).
-3. If navbar has 3+ links, sync activePage state with window.location.hash (#/, #/services, #/work, #/about, #/contact) so clicking nav links switches dedicated views.`,
+3. If navbar has 3+ links, sync activePage state with window.location.hash (#/, #/services, #/work, #/about, #/contact) so clicking nav links switches dedicated views, and ensure EVERY page has unique sections, layout, and copy (never reuse Home blocks or render "Coming soon" stubs).`,
           useCompact,
           params.aesthetic || "auto",
           params.buttonStyle || "auto",

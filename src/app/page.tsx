@@ -2461,7 +2461,11 @@ export default function StudioPage() {
             <div className="relative inline-block">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute -inset-x-14 -inset-y-6 rounded-full bg-gradient-to-r from-blue-500/20 via-indigo-500/25 to-cyan-400/20 blur-2xl"
+                className="pointer-events-none absolute -inset-x-14 -inset-y-6 rounded-full"
+                style={{
+                  background:
+                    "radial-gradient(ellipse at center, rgba(79,70,229,0.16) 0%, rgba(56,189,248,0.08) 50%, transparent 75%)",
+                }}
               />
               <h1 className="relative flex flex-col items-center">
                 <span className="text-xl sm:text-2xl font-semibold tracking-[-0.01em] text-slate-600 mb-1.5">
@@ -2476,25 +2480,15 @@ export default function StudioPage() {
               </h1>
             </div>
 
-            {/* Elevated Glass-Ceramic Prompt Box with Animated Prismatic Border */}
+            {/* Elevated Glass-Ceramic Prompt Box with Static Prismatic Border (GPU-free) */}
             <div className="w-full relative group text-left">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -inset-1.5 rounded-[28px] opacity-60 group-hover:opacity-95 group-focus-within:opacity-100 blur-xl transition-opacity duration-500 overflow-hidden"
-              >
-                <div className="absolute -inset-[120%] animate-[spin_6s_linear_infinite] bg-[conic-gradient(from_0deg,#3b82f6_0deg,#8b5cf6_90deg,#ec4899_180deg,#06b6d4_270deg,#3b82f6_360deg)]" />
-              </div>
-              <div className="w-full relative p-[2px] rounded-[24px] overflow-hidden bg-white/60 shadow-[0_28px_80px_-16px_rgba(79,70,229,0.32)]">
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -inset-[120%] animate-[spin_4s_linear_infinite] bg-[conic-gradient(from_0deg,transparent_0deg,transparent_210deg,#2563eb_265deg,#8b5cf6_310deg,#06b6d4_345deg,transparent_360deg)]"
-                />
+              <div className="w-full relative p-[2px] rounded-[24px] overflow-hidden bg-gradient-to-r from-blue-500/60 via-indigo-500/60 to-cyan-400/60 shadow-[0_24px_64px_-16px_rgba(79,70,229,0.28)] transition-shadow duration-300 group-focus-within:shadow-[0_28px_72px_-12px_rgba(79,70,229,0.38)]">
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   startDashboardBuild(prompt);
                 }}
-                className="relative z-10 bg-white/94 backdrop-blur-md rounded-[22px] p-5 sm:p-6 ring-1 ring-inset ring-white/80 space-y-4"
+                className="relative z-10 bg-white/95 rounded-[22px] p-5 sm:p-6 ring-1 ring-inset ring-white/80 space-y-4"
               >
                 <textarea
                   ref={dashboardTextareaRef}
@@ -3509,11 +3503,7 @@ export default function StudioPage() {
               </div>
             )}
 
-            <div className="relative p-[1.5px] rounded-2xl overflow-hidden bg-slate-200/80 shadow-sm">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -inset-[120%] animate-[spin_4s_linear_infinite] bg-[conic-gradient(from_0deg,transparent_0deg,transparent_275deg,#2563eb_310deg,#7c3aed_335deg,#06b6d4_352deg,transparent_360deg)]"
-              />
+            <div className="relative p-[1.5px] rounded-2xl overflow-hidden bg-gradient-to-r from-blue-500/45 via-violet-500/45 to-cyan-400/45 shadow-sm focus-within:from-blue-600 focus-within:via-violet-600 focus-within:to-cyan-500 transition-colors">
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -4141,7 +4131,7 @@ export default function StudioPage() {
                       isGenerating ? "animate-[spin_12s_linear_infinite_reverse]" : ""
                     }`}
                   />
-                  <div className="relative w-52 rounded-2xl border border-slate-200/90 bg-white/90 backdrop-blur-xl p-4 shadow-xl shadow-slate-900/5 space-y-3 text-left transition-transform duration-500 hover:-translate-y-1">
+                  <div className="relative w-52 rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-xl shadow-slate-900/5 space-y-3 text-left transition-transform duration-300 hover:-translate-y-1">
                     <div className="flex items-center justify-between">
                       <div className="flex gap-1">
                         <span className="w-2 h-2 rounded-full bg-slate-300" />
