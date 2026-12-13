@@ -525,13 +525,13 @@ export async function runClientDirectPipeline(
       } catch (parseErr) {
         const pm = parseErr instanceof Error ? parseErr.message : String(parseErr);
         if (/did not include any <file>|files object/i.test(pm)) {
-          // Model stopped at <plan> or prose — nudge once to output actual <file> blocks
+          // Model stopped at <plan> or had an unmatched <search-replace> — nudge once for complete <file> blocks
           const nudgeRaw = await callProviderDirect({
             provider,
             apiKey: key,
             model: m,
-            prompt: `${fullPrompt}\n\nIMPORTANT: Your previous attempt stopped before outputting <file> blocks. Output <summary> and complete <file path="/App.tsx"> (plus /types.ts and /mockData.ts) NOW.`,
-            temperature: 0.4,
+            prompt: `${fullPrompt}\n\nIMPORTANT: Your previous attempt did not produce valid <file> blocks (or <search-replace> did not match verbatim). Output <summary> and complete <file path="/App.tsx"> (keeping existing brand & untouched sections intact) NOW.`,
+            temperature: 0.35,
             referenceImageDataUrl: params.referenceImageDataUrl,
             onChunk: params.onStreamProgress,
           });

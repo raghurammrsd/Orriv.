@@ -232,7 +232,7 @@ ${
           : ""
       }
 - NATURAL-LANGUAGE COLOR RULES:
-  * If the user asks for a GLOBAL theme/palette change (e.g. "Change my primary color to emerald green", "Make the entire website light with an ivory background", "Use a black and gold luxury theme"), output an optional <theme>{"mode":"light"|"dark","tokens":{"primary":"#..."}}</theme> JSON patch updating ONLY the requested tokens while preserving brand colors they didn't ask to change.
+  * If the user asks for a GLOBAL theme/palette change (e.g. "Change my primary color to emerald green", "Make the entire website light with an ivory background", "Use a black and gold luxury theme"), output ONLY <summary> and <theme>{"mode":"light"|"dark","tokens":{"primary":"#..."}}</theme> updating ONLY the requested tokens—do NOT rewrite /App.tsx!
   * If the user asks to change ONLY ONE section or component (e.g. "Change only the hero section's background to dark blue"), do NOT output <theme>—edit only that section's styling!
 - MULTI-PAGE & FOLLOW-UP CONSISTENCY: Preserve the existing typography pairing, navigation bar, spacing scale, button styles, motion language, and Color Studio CSS variables across every new page, tab, or section unless the user explicitly asks to change them.
 ${compiledDesign.editConsistencyBlock}
