@@ -304,6 +304,7 @@ export default function StudioPage() {
       versions: ProjectVersion[];
       activeVersionIdx: number;
       themeConfig: ThemeConfig;
+      uploadedMedia?: UploadedMediaAsset[];
     }[]
   >([]);
   const [activeProjectId, setActiveProjectId] = useState<string>("proj-default");
@@ -342,6 +343,7 @@ export default function StudioPage() {
   const [viewport, setViewport] = useState<ViewportMode>("desktop");
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [uploadedMedia, setUploadedMedia] = useState<UploadedMediaAsset[]>([]);
+  const [isDraggingMedia, setIsDraggingMedia] = useState(false);
   const [videoKeyframesMap, setVideoKeyframesMap] = useState<Record<string, string[]>>({});
   const [streamStatusText, setStreamStatusText] = useState<string | null>(null);
   const [streamArchitecturalPlan, setStreamArchitecturalPlan] = useState<string | null>(null);
@@ -599,6 +601,7 @@ export default function StudioPage() {
         if (typeof parsed.activeVersionIdx === "number")
           setActiveVersionIdx(parsed.activeVersionIdx);
         if (parsed.themeConfig?.tokens) setThemeConfig(parsed.themeConfig);
+        if (Array.isArray(parsed.uploadedMedia)) setUploadedMedia(parsed.uploadedMedia);
       }
     } catch {
       // ignore malformed localStorage
@@ -610,6 +613,9 @@ export default function StudioPage() {
   useEffect(() => {
     if (!hasHydratedRef.current) return;
     try {
+      const persistableMedia = uploadedMedia.filter(
+        (m) => m.kind === "image" || m.dataUrl.length < 900_000
+      );
       localStorage.setItem(
         "openbolt_project_v3",
         JSON.stringify({
@@ -619,6 +625,7 @@ export default function StudioPage() {
           versions,
           activeVersionIdx,
           themeConfig,
+          uploadedMedia: persistableMedia,
         })
       );
       if (messages.length > 0 || versions.length > 0) {
@@ -637,6 +644,7 @@ export default function StudioPage() {
             versions,
             activeVersionIdx,
             themeConfig,
+            uploadedMedia: persistableMedia,
           };
           const updated = [
             nextEntry,
@@ -651,7 +659,7 @@ export default function StudioPage() {
     } catch {
       // ignore quota errors
     }
-  }, [messages, versions, activeVersionIdx, themeConfig, projectName, activeProjectId]);
+  }, [messages, versions, activeVersionIdx, themeConfig, projectName, activeProjectId, uploadedMedia]);
 
   const currentVersion =
     activeVersionIdx >= 0 ? versions[activeVersionIdx] : null;
@@ -746,10 +754,10 @@ export default function StudioPage() {
       setTimeout(() => resolve(frames), 4000);
     });
 
-  const handleMediaUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const fileList = e.target.files;
-    if (!fileList) return;
+  const processMediaFiles = (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
     Array.from(fileList).forEach((file) => {
+      if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) return;
       const reader = new FileReader();
       reader.onload = () => {
         if (typeof reader.result !== "string") return;
@@ -777,6 +785,10 @@ export default function StudioPage() {
       };
       reader.readAsDataURL(file);
     });
+  };
+
+  const handleMediaUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    processMediaFiles(e.target.files);
     e.target.value = "";
   };
 
@@ -788,6 +800,50 @@ export default function StudioPage() {
   ) => {
     const text = (textOverride ?? prompt).trim();
     if (!text || isGenerating) return;
+
+    // Instant deterministic version restore when user asks for previous design / specific version
+    if (versions.length > 1) {
+      const explicitVerMatch = text.match(
+        /^(?:i\s+want|go\s+back\s+to|revert\s+to|restore|switch\s+to|back\s+to|use)\s+(?:the\s+)?(v\d+)\b/i
+      );
+      const isPrevCommand =
+        Boolean(explicitVerMatch) ||
+        /^(?:i\s+want|go\s+back\s+to|revert\s+to|restore|undo\s+to?|back\s+to)\s+(?:the\s+|my\s+)?(?:previous|last|earlier|older|prev)\s*(?:design|version|ui|layout|build)?\b|^(?:undo|revert|go\s+back|previous\s+design|previous\s+version)\s*$/i.test(
+          text
+        );
+      if (isPrevCommand) {
+        const targetIdx = explicitVerMatch?.[1]
+          ? versions.findIndex(
+              (v) => v.label.toLowerCase() === explicitVerMatch[1].toLowerCase()
+            )
+          : activeVersionIdx - 1;
+        if (targetIdx >= 0 && targetIdx < versions.length && targetIdx !== activeVersionIdx) {
+          const targetVer = versions[targetIdx];
+          setActiveScreen("builder");
+          setActiveVersionIdx(targetIdx);
+          if (targetVer.theme) setThemeConfig(targetVer.theme);
+          setSandboxError(null);
+          setErrorMsg(null);
+          setPrompt("");
+          const userMsg: ChatMessage = {
+            id: `u-${Date.now()}`,
+            role: "user",
+            content: text,
+            timestamp: Date.now(),
+          };
+          const replyMsg: ChatMessage = {
+            id: `a-${Date.now() + 1}`,
+            role: "assistant",
+            content: `Restored exact ${targetVer.label} design. Live preview and ZIP export are now set to ${targetVer.label}.`,
+            filesChanged: Object.keys(targetVer.files),
+            timestamp: Date.now() + 1,
+          };
+          setMessages((prev) => [...prev, userMsg, replyMsg]);
+          return;
+        }
+      }
+    }
+
     setActiveScreen("builder");
     const effectiveTheme = themeOverride || themeConfig;
     const activeName = (projectNameOverride ?? projectName).trim();
@@ -1922,7 +1978,7 @@ export default function StudioPage() {
     setActiveScreen("builder");
   };
 
-  const handleResetProject = () => {
+  const handleResetProject = (keepPendingMedia = false) => {
     setProjectName("");
     setMessages([]);
     setPendingBrief(null);
@@ -1931,6 +1987,10 @@ export default function StudioPage() {
     setThemeConfig(DEFAULT_AUTO_THEME);
     setSandboxError(null);
     setErrorMsg(null);
+    if (!keepPendingMedia) {
+      setUploadedMedia([]);
+      setVideoKeyframesMap({});
+    }
     try {
       localStorage.removeItem("openbolt_project_v1");
       localStorage.removeItem("openbolt_project_v2");
@@ -2230,7 +2290,7 @@ export default function StudioPage() {
 
             {versions.length > 0 && (
               <button
-                onClick={handleResetProject}
+                onClick={() => handleResetProject(false)}
                 className="inline-flex items-center gap-1 text-xs bg-white hover:bg-slate-100 border border-slate-200 px-2.5 py-1.5 rounded-lg text-slate-800 cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" /> New
@@ -2408,6 +2468,8 @@ export default function StudioPage() {
                           setPendingBrief(null);
                           setSandboxError(null);
                           setVisualEditMode(false);
+                          setUploadedMedia(proj.uploadedMedia || []);
+                          setVideoKeyframesMap({});
                           if (proj.themeConfig) setThemeConfig(proj.themeConfig);
                           else setThemeConfig(DEFAULT_AUTO_THEME);
                           setActiveScreen("builder");
@@ -2482,7 +2544,21 @@ export default function StudioPage() {
 
             {/* Elevated Glass-Ceramic Prompt Box with Static Prismatic Border (GPU-free) */}
             <div className="w-full relative group text-left">
-              <div className="w-full relative p-[2px] rounded-[24px] overflow-hidden bg-gradient-to-r from-blue-500/60 via-indigo-500/60 to-cyan-400/60 shadow-[0_24px_64px_-16px_rgba(79,70,229,0.28)] transition-shadow duration-300 group-focus-within:shadow-[0_28px_72px_-12px_rgba(79,70,229,0.38)]">
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDraggingMedia(true);
+                }}
+                onDragLeave={() => setIsDraggingMedia(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDraggingMedia(false);
+                  processMediaFiles(e.dataTransfer.files);
+                }}
+                className={`w-full relative p-[2px] rounded-[24px] overflow-hidden bg-gradient-to-r from-blue-500/60 via-indigo-500/60 to-cyan-400/60 shadow-[0_24px_64px_-16px_rgba(79,70,229,0.28)] transition-shadow duration-300 group-focus-within:shadow-[0_28px_72px_-12px_rgba(79,70,229,0.38)] ${
+                  isDraggingMedia ? "ring-2 ring-indigo-600" : ""
+                }`}
+              >
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -3503,7 +3579,21 @@ export default function StudioPage() {
               </div>
             )}
 
-            <div className="relative p-[1.5px] rounded-2xl overflow-hidden bg-gradient-to-r from-blue-500/45 via-violet-500/45 to-cyan-400/45 shadow-sm focus-within:from-blue-600 focus-within:via-violet-600 focus-within:to-cyan-500 transition-colors">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDraggingMedia(true);
+              }}
+              onDragLeave={() => setIsDraggingMedia(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setIsDraggingMedia(false);
+                processMediaFiles(e.dataTransfer.files);
+              }}
+              className={`relative p-[1.5px] rounded-2xl overflow-hidden bg-gradient-to-r from-blue-500/45 via-violet-500/45 to-cyan-400/45 shadow-sm focus-within:from-blue-600 focus-within:via-violet-600 focus-within:to-cyan-500 transition-colors ${
+                isDraggingMedia ? "ring-2 ring-indigo-600" : ""
+              }`}
+            >
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -4465,7 +4555,7 @@ export default function StudioPage() {
               const chosen = modalProjectNameInput.trim();
               const promptToRun = pendingProjectStart.prompt;
               setActiveProjectId(`proj-${Date.now()}`);
-              handleResetProject();
+              handleResetProject(true);
               if (chosen) setProjectName(chosen);
               setPendingProjectStart(null);
               if (promptToRun) {
@@ -4510,7 +4600,7 @@ export default function StudioPage() {
                 onClick={() => {
                   const promptToRun = pendingProjectStart.prompt;
                   setActiveProjectId(`proj-${Date.now()}`);
-                  handleResetProject();
+                  handleResetProject(true);
                   setPendingProjectStart(null);
                   if (promptToRun) {
                     void sendPrompt(promptToRun);
