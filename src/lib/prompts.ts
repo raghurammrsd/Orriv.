@@ -80,6 +80,14 @@ export function buildSystemPrompt(
   conversationHistory?: { role: "user" | "assistant"; content: string }[]
 ): string {
   const isEdit = currentFiles && Object.keys(currentFiles).length > 0;
+  const wantsFullRedesign =
+    /\b(redesign\s+(?:everything|the\s+whole|entire|all|from\s+scratch)|start\s+over|completely\s+new\s+design|rebuild\s+everything)\b/i.test(
+      userPrompt
+    );
+  const userWantsBlur = /\b(blur|blurry|frosted|soft\s+focus|defocus)\b/i.test(userPrompt);
+  const sharpPhotoRule = userWantsBlur
+    ? "Apply the exact blur/frosted photography effect requested by the user."
+    : "SHARP PHOTOGRAPHY RULE: NEVER apply blur-* or heavy dark overlays to hero/product <img> tags—keep photos crisp (opacity-100) and use only a subtle directional edge gradient for text legibility.";
   const aestheticCfg =
     AESTHETICS.find((a) => a.id === aesthetic) || AESTHETICS[0];
   const effectiveBtnStyle = sitePlan?.buttonStyle || buttonStyle;
@@ -180,7 +188,8 @@ Replicate/remix this site's structure, palette, typography, and editorial tone i
    const navigate = (p: string) => { setActivePage(p); try { window.location.hash = "/" + p; } catch {} window.scrollTo(0, 0); };
    Render each nav item as a button calling navigate("work"), navigate("about"), etc. (NOT <a href="#work">!) and render dedicated views ({activePage === "home" && ...}, {activePage === "work" && ...}, {activePage === "about" && ...}, {activePage === "contact" && ...}) sharing the same header & footer. ZERO CROSS-PAGE REUSE: Every page MUST have its own unique layout, copy, and components (auto-design distinct content per page unless the user specified it—NEVER reuse Home's hero/cards or render "Coming soon" stubs). Ensure every <img> uses w-full h-full object-cover inside an explicit aspect-[...] container.
 7. SCROLL & MOTION ANIMATIONS: Always include <ScrollProgressBar /> at the top, wrap major sections in <Reveal variant="fade-up" | "blur-in" | "clip-reveal">, and use <StaggerGrid> / <ParallaxSection> for card grids and imagery so scrolling feels fluid and alive.
-8. Keep navbar links concise (1-2 words, whitespace-nowrap), ensure 390px mobile responsiveness, NEVER invent external .mp4 URLs (only use ASSETS["key"] for videos), make buttons/modals interactive, and export default function App() from "/App.tsx".
+8. ${sharpPhotoRule} Keep navbar links concise (1-2 words, whitespace-nowrap), ensure 390px mobile responsiveness, NEVER invent external .mp4 URLs (only use ASSETS["key"] for videos), make buttons/modals interactive, and export default function App() from "/App.tsx".
+${isEdit && !wantsFullRedesign ? '9. STRICT SURGICAL EDIT LOCK: Modify ONLY what the user asked for using <search-replace>. NEVER rewrite untouched sections, brand name, navbar, footer, or palette!' : ""}
 ${isEdit ? '6. TURBO EDITS: Prefer <search-replace path="/file.tsx">\\n<<<<<<< SEARCH\\n...\\n=======\\n...\\n>>>>>>> REPLACE\\n</search-replace> or return ONLY modified/new files.' : ""}`
     : `Architecture & Pro Art-Direction Rules:
 1. USE "./components/ui" ACTIVELY FOR CINEMATIC, 3D & INTERACTIVE COMPONENTS: Every website MUST compose at least 6 distinct primitives from "./components/ui" (prioritizing SmoothScrollShell, KineticTypography, Choreographed3DStage, ShaderImagePlane, HorizontalStoryTrack, SVGPathReveal, CinematicParticleOverlay, Lens, MagicCard, GlareHover, BorderBeam, Pin3DCard, Globe3D, CompareSlider, BentoGrid, Marquee, Reveal, ScrollProgressBar). Do NOT overwrite kit files.
@@ -196,10 +205,12 @@ ${isEdit ? '6. TURBO EDITS: Prefer <search-replace path="/file.tsx">\\n<<<<<<< S
    const navigate = (p: string) => { setActivePage(p); try { window.location.hash = "/" + p; } catch {} window.scrollTo(0, 0); };
    Every nav link MUST be a <button type="button" onClick={() => navigate("...")}> and render dedicated views ({activePage === "home" && ...}, {activePage === "work" && ...}, {activePage === "about" && ...}, {activePage === "archive" && ...}, {activePage === "contact" && ...}) sharing the exact same header and footer! ZERO CROSS-PAGE REUSE: Every page MUST have its own dedicated section components, copy, and layout structure (e.g. Home = EditorialSplitHero + Marquee + NumberTicker; Work = AriaTabs filter + CaseStudyShowcase; About = ParallaxSection + HorizontalStoryTrack; Archive = InteractiveIndexRows + FilterableDataTable; Contact = interactive form + locations)—NEVER reuse Home's hero/cards on secondary pages or write "Coming soon" stubs (follow user-provided page content if given, otherwise auto-design unique content for each route). Also ensure every <img> uses w-full h-full object-cover inside an explicit aspect-[...] or fixed-height container.
 10. SCROLL & MOTION ANIMATIONS (MANDATORY): Always include <ScrollProgressBar /> at the top of the app, wrap major sections in <Reveal variant="fade-up" | "blur-in" | "clip-reveal">, and use <StaggerGrid> / <ParallaxSection> / <KineticTypography> for grids and headlines so every page has smooth scroll-triggered motion.
+11. ${sharpPhotoRule}
+${isEdit && !wantsFullRedesign ? '12. STRICT SURGICAL EDIT LOCK: Modify ONLY what the user asked for using <search-replace>! NEVER rewrite untouched sections, brand name, navbar, footer, or palette!' : ""}
 ${isEdit ? '10. TURBO EDITS & TOKEN-SAVER: For small edits to an existing file, prefer <search-replace path="/file.tsx">\\n<<<<<<< SEARCH\\n...exact lines...\\n=======\\n...new lines...\\n>>>>>>> REPLACE\\n</search-replace> instead of rewriting the whole file! Return ONLY created or modified files (omit unchanged files).' : ""}`;
 
   const smartCtx = isEdit
-    ? selectSmartContextFiles(currentFiles, userPrompt, KIT_PATHS, compactMode ? 2 : 6)
+    ? selectSmartContextFiles(currentFiles, userPrompt, KIT_PATHS, compactMode ? 4 : 6)
     : null;
   const compactFiles = smartCtx
     ? JSON.stringify(smartCtx.selected) +
@@ -214,7 +225,11 @@ ${isEdit ? "Update the existing React + Tailwind app." : "Create a complete, vis
 ${
   isEdit
     ? `USER CUSTOMIZATION PRIORITY (CRITICAL):
-- The user's request below is the #1 priority. Follow every instruction literally and ALWAYS return complete updated <file path="..."> blocks (or exact <search-replace>) so changes apply cleanly—never reply with prose only when code changes are requested.
+- The user's request below is the #1 priority. Follow every instruction literally.${
+        !wantsFullRedesign
+          ? `\n- SURGICAL EDIT LOCK: Preserve 100% of the existing brand name, navbar, footer, typography, color palette, and all untouched sections verbatim! Prefer <search-replace path="..."> patches targeting ONLY the requested section/lines. Only use a full <file path="..."> block if creating a brand new file or if <search-replace> cannot cover the edit.`
+          : ""
+      }
 - NATURAL-LANGUAGE COLOR RULES:
   * If the user asks for a GLOBAL theme/palette change (e.g. "Change my primary color to emerald green", "Make the entire website light with an ivory background", "Use a black and gold luxury theme"), output an optional <theme>{"mode":"light"|"dark","tokens":{"primary":"#..."}}</theme> JSON patch updating ONLY the requested tokens while preserving brand colors they didn't ask to change.
   * If the user asks to change ONLY ONE section or component (e.g. "Change only the hero section's background to dark blue"), do NOT output <theme>—edit only that section's styling!
@@ -306,7 +321,16 @@ CONVERSATIONAL vs CODE MODE:
 - Selected "./components/ui" & Motion/Tech Primitives: ...
 </plan>
 <summary>1-2 concise sentences explaining what you built or updated</summary>
-<file path="/types.ts">
+${
+  isEdit && !wantsFullRedesign
+    ? `<search-replace path="/App.tsx">
+<<<<<<< SEARCH
+// exact existing lines to change
+=======
+// updated lines
+>>>>>>> REPLACE
+</search-replace>`
+    : `<file path="/types.ts">
 // TypeScript interfaces
 </file>
 <file path="/mockData.ts">
@@ -314,7 +338,8 @@ CONVERSATIONAL vs CODE MODE:
 </file>
 <file path="/App.tsx">
 // Main React component
-</file>
+</file>`
+}
 
 ${
   conversationHistory && conversationHistory.length > 0
