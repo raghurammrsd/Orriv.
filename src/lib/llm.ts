@@ -263,7 +263,7 @@ export async function runArchitecturalPlanPass(params: {
     let rawPlan = "";
     if (provider === "gemini") {
       const ai = new GoogleGenAI({ apiKey: key });
-      const models = selectModelsForProviderTask("gemini", "initial-build", params.model);
+      const models = selectModelsForProviderTask("gemini", "architect-plan", params.model);
       for (const m of models.slice(0, 2)) {
         try {
           const res = await ai.models.generateContent({

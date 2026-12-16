@@ -210,7 +210,12 @@ export function applyDyadTagsToFiles(
   return out;
 }
 
-export type DyadTaskTier = "initial-build" | "exact-replication" | "turbo-edit" | "auto-fix";
+export type DyadTaskTier =
+  | "architect-plan"
+  | "initial-build"
+  | "exact-replication"
+  | "turbo-edit"
+  | "auto-fix";
 
 export const PROVIDER_MODEL_TIERS: Record<
   Exclude<LlmProvider, "ollama">,
@@ -284,6 +289,15 @@ export function selectModelsForProviderTask(
   const cfg = PROVIDER_MODEL_TIERS[provider];
   const base = tier === "turbo-edit" || tier === "auto-fix" ? cfg.fast : cfg.flagship;
   if (!preferredModel) return [...base];
+  // Smart Planner Split: when planning architecture and user chose a lite/mini/8b model, try flagship planner first then fall back
+  if (
+    tier === "architect-plan" &&
+    /lite|mini|haiku|8b|instant/i.test(preferredModel) &&
+    cfg.flagship[0] &&
+    cfg.flagship[0] !== preferredModel
+  ) {
+    return [cfg.flagship[0], preferredModel, ...base.filter((m) => m !== preferredModel && m !== cfg.flagship[0])];
+  }
   return [preferredModel, ...base.filter((m) => m !== preferredModel)];
 }
 

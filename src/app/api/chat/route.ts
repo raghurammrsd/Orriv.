@@ -105,7 +105,8 @@ async function applyQualityParityPass(params: {
   apiKey: string | null;
   onStatus?: (msg: string) => void;
 }) {
-  const { result, body, apiKey, onStatus } = params;
+  let { result } = params;
+  const { body, apiKey, onStatus } = params;
   const isInitialBuild = !body.currentFiles || Object.keys(body.currentFiles).length === 0;
   if (!isInitialBuild) return result;
 
@@ -184,7 +185,7 @@ async function applyQualityParityPass(params: {
     const healedExpanded = healGeneratedFiles(expanded.files);
     const merged = { ...result.files, ...healedExpanded };
     if (!findFirstCompileError(merged)) {
-      return {
+      result = {
         ...result,
         files: merged,
         themePatch: expanded.themePatch || result.themePatch,
@@ -194,6 +195,49 @@ async function applyQualityParityPass(params: {
   } catch {
     // Keep compiled Pass 1 result if Pass 2 fails
   }
+
+  // Two-Pass Secondary Page Depth: enrich up to 3 shallow secondary /pages/*.tsx files in parallel
+  const shallowSecondaryPages = Object.entries(result.files)
+    .filter(
+      ([p, src]) =>
+        /^\/pages\/.+\.tsx$/i.test(p) &&
+        !/HomePage\.tsx$/i.test(p) &&
+        src.split("\n").length < 45
+    )
+    .slice(0, 3);
+  if (shallowSecondaryPages.length > 0) {
+    onStatus?.(`Enriching ${shallowSecondaryPages.length} secondary page(s)...`);
+    const enriched = await Promise.all(
+      shallowSecondaryPages.map(async ([pagePath, pageSrc]) => {
+        try {
+          const res = await runByokLlm({
+            provider: result.usedProvider || body.provider || "auto",
+            apiKey,
+            model: result.usedModel || body.model || null,
+            aesthetic: body.aesthetic || "auto",
+            buttonStyle: body.buttonStyle || "auto",
+            blueprintId: body.blueprintId || null,
+            deviceTarget: body.deviceTarget || "desktop",
+            mediaAssets: body.mediaAssets || [],
+            themeConfig: body.themeConfig || null,
+            prompt: `Expand ONLY ${pagePath} into a rich, flagship-depth page (3–5 unique sections with interactive state/filters/cards/forms, Reveal/StaggerGrid scroll motion, and domain-authentic IMAGE_SEARCH("2-3 words") photos). Preserve its exact exported component name, props, and imports.\n\nCurrent ${pagePath}:\n\`\`\`tsx\n${pageSrc}\n\`\`\`\nReturn ONLY <file path="${pagePath}">...</file>.`,
+            currentFiles: result.files,
+          });
+          const healedPage = healGeneratedFiles(res.files);
+          if (healedPage[pagePath] && !findFirstCompileError({ ...result.files, [pagePath]: healedPage[pagePath] })) {
+            return [pagePath, healedPage[pagePath]] as const;
+          }
+          return null;
+        } catch {
+          return null;
+        }
+      })
+    );
+    for (const item of enriched) {
+      if (item) result.files[item[0]] = item[1];
+    }
+  }
+
   return result;
 }
 

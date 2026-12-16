@@ -436,7 +436,7 @@ export async function runClientDirectPipeline(
       conversationHistory: params.conversationHistory,
       designMd: params.designMd || null,
     });
-    const planModels = selectModelsForProviderTask(provider, "initial-build", params.model);
+    const planModels = selectModelsForProviderTask(provider, "architect-plan", params.model);
     for (const m of planModels.slice(0, 2)) {
       if (params.signal?.aborted) throw new DOMException("Aborted", "AbortError");
       try {
@@ -690,6 +690,42 @@ export async function runClientDirectPipeline(
         }
       } catch {
         // keep compiled files
+      }
+    }
+  }
+
+  // Two-Pass Secondary Page Depth: enrich any shallow secondary /pages/*.tsx files in parallel
+  if (isInitial && parsed && !params.signal?.aborted) {
+    const shallowPages = Object.entries(parsed.files)
+      .filter(
+        ([p, src]) =>
+          /^\/pages\/.+\.tsx$/i.test(p) &&
+          !/HomePage\.tsx$/i.test(p) &&
+          src.split("\n").length < 45
+      )
+      .slice(0, 3);
+    if (shallowPages.length > 0) {
+      params.onStatus(`Enriching ${shallowPages.length} secondary page(s) for flagship depth...`);
+      const enrichResults = await Promise.all(
+        shallowPages.map(async ([pagePath, pageSrc]) => {
+          try {
+            const raw = await callProviderDirect({
+              provider,
+              apiKey: key,
+              model: usedModel,
+              temperature: 0.45,
+              signal: params.signal,
+              prompt: `Expand ONLY ${pagePath} into a rich, flagship-depth page (3–5 unique sections with interactive state/filters/cards/forms, Reveal/StaggerGrid scroll motion, and domain-authentic IMAGE_SEARCH("2-3 words") photos). Preserve its exact exported component name, props, and imports from "../components/ui" / "../mockData" / "../types".\n\nCurrent ${pagePath}:\n\`\`\`tsx\n${pageSrc}\n\`\`\`\nReturn ONLY <file path="${pagePath}">...</file>.`,
+            });
+            const p = parseLlmResponse(raw, parsed!.files);
+            return p.files[pagePath] ? ([pagePath, p.files[pagePath]] as const) : null;
+          } catch {
+            return null;
+          }
+        })
+      );
+      for (const item of enrichResults) {
+        if (item) parsed.files[item[0]] = item[1];
       }
     }
   }

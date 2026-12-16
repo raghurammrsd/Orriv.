@@ -38,6 +38,7 @@ import {
   Square,
   Play,
   FileText,
+  LayoutGrid,
 } from "lucide-react";
 import LiveAppPreview, {
   DEFAULT_CREATIVE_FX,
@@ -49,6 +50,7 @@ import ColorStudio from "@/components/ColorStudio";
 import QualityInspector from "@/components/QualityInspector";
 import VisualEditorPanel from "@/components/VisualEditorPanel";
 import StudioSuiteModal, { type SuiteTab } from "@/components/StudioSuiteModal";
+import SectionLibraryModal from "@/components/SectionLibraryModal";
 import {
   buildSitemapXml,
   buildStructuredDataJson,
@@ -330,6 +332,7 @@ export default function StudioPage() {
   const [savedPalettes, setSavedPalettes] = useState<ThemeConfig[]>([]);
   const [showColorModal, setShowColorModal] = useState(false);
   const [showDesignMdModal, setShowDesignMdModal] = useState(false);
+  const [showSectionLibrary, setShowSectionLibrary] = useState(false);
   const [selectedDesignMdId, setSelectedDesignMdId] = useState<string>("auto");
   const [selectedDesignMdLabel, setSelectedDesignMdLabel] = useState<string>("Auto");
   const [customDesignMd, setCustomDesignMd] = useState<string>("");
@@ -4238,6 +4241,16 @@ export default function StudioPage() {
                 </button>
               )}
 
+              <button
+                type="button"
+                onClick={() => setShowSectionLibrary(true)}
+                title="Insert curated UI sections or pick stock photos"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-medium text-slate-800 cursor-pointer transition"
+              >
+                <LayoutGrid className="w-3 h-3 text-indigo-600" />
+                <span>Sections</span>
+              </button>
+
               {currentFiles && (
                 <button
                   onClick={() => {
@@ -4658,6 +4671,27 @@ export default function StudioPage() {
       )}
         </div>
       </div>
+
+      <SectionLibraryModal
+        open={showSectionLibrary}
+        onClose={() => setShowSectionLibrary(false)}
+        hasProject={Boolean(currentFiles)}
+        isGenerating={isGenerating}
+        onInsertSection={(sectionPrompt) => {
+          void sendPrompt(sectionPrompt);
+        }}
+        onAddImageAsset={(url, label) => {
+          setUploadedMedia((prev) => [
+            ...prev,
+            {
+              id: `stock-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              key: label,
+              kind: "image",
+              dataUrl: url,
+            },
+          ]);
+        }}
+      />
 
       {/* Studio Engineering & Creative Suite Modal */}
       <StudioSuiteModal
