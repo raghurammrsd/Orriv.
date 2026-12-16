@@ -141,6 +141,11 @@ async function applyQualityParityPass(params: {
       combinedSource
     );
   const missingMultiPageRouting = (hasManyNavLinks && !hasConditionalPages) || hasStubPages;
+  const pageFileCount = Object.keys(result.files).filter((p) =>
+    /^\/?pages\/.+\.tsx$/i.test(p)
+  ).length;
+  const missingModularPages =
+    hasManyNavLinks && pageFileCount === 0 && Object.keys(result.files).length < 4;
   const needsUpgrade =
     !appCode ||
     appLines < 65 ||
@@ -150,6 +155,7 @@ async function applyQualityParityPass(params: {
     usesGenericHeroSplit ||
     missingScrollMotion ||
     missingMultiPageRouting ||
+    missingModularPages ||
     missingTheme ||
     missingNavbar ||
     emptyImageHero;
@@ -172,7 +178,7 @@ async function applyQualityParityPass(params: {
 1. Ensure <theme>{"mode":"light"|"dark","name":"...","tokens":{"bg":"#...","surface":"#...","primary":"#...","primaryFg":"#...","accent":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> is emitted with brand-authentic colors (never default #2563eb SaaS blue unless requested) and all surfaces/buttons use var(--bg), var(--surface), var(--primary), var(--primary-fg), var(--text).
 2. Ensure <GlassNavbar logo="<Brand Name>" links={[...]} /> is rendered at the top, every <ImageHero> / <MediaCard> / <ShaderImagePlane> has imageUrl="IMAGE_SEARCH(\\"specific descriptive subject\\")" without fictional brand names, and at least 4 distinct "./components/ui" primitives are used.
 3. MANDATORY MOTION & UI/UX PRO MAX UPGRADE: Include <ScrollProgressBar />, wrap sections in <Reveal>, and compose at least 3 category-appropriate interactive/motion primitives from "./components/ui" (e.g., StaggerGrid, NumberTicker, Marquee, InteractiveIndexRows, ParallaxSection, ShaderImagePlane, Choreographed3DStage, HorizontalStoryTrack, CompareSlider, Lens, BentoGrid, MagicCard, BorderBeam, KineticTypography, or animejs timelines) tailored to the brand. Remove any generic pill-badge-above-H1 + 3-KPI stat strip or HeroSplit/HeroCentered if present.
-4. MULTI-PAGE ROUTING & ACCESSIBILITY: If the navbar has 3+ links, sync activePage state with window.location.hash (#/, #/services, #/work, #/about, #/contact) so clicking nav links switches dedicated views, with 100% unique layout/sections/copy per page (zero reused Home blocks or "Coming soon" stubs). Use <button type="button"> for interactive cards and add aria-label on icon-only buttons.`,
+4. MULTI-PAGE ROUTING & MODULAR /pages/*.tsx: If the navbar has 3+ links, sync activePage state with window.location.hash (#/, #/services, #/work, #/about, #/contact) and split each route into dedicated /pages/*.tsx files (e.g. /pages/HomePage.tsx, /pages/CatalogPage.tsx, /pages/AboutPage.tsx, /pages/ContactPage.tsx) imported by /App.tsx, with 100% unique layout/sections/copy per page (zero reused Home blocks or "Coming soon" stubs). Use <button type="button"> for interactive cards and add aria-label on icon-only buttons.`,
       currentFiles: result.files,
     });
     const healedExpanded = healGeneratedFiles(expanded.files);

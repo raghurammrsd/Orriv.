@@ -552,6 +552,7 @@ export default function StudioPage() {
   const [showPlaybook, setShowPlaybook] = useState<"dashboard" | "builder" | null>(null);
   const hasHydratedRef = useRef(false);
   const autoFixAttemptsRef = useRef(0);
+  const autoDomHealAttemptsRef = useRef(0);
   const rainbowCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -1082,6 +1083,7 @@ export default function StudioPage() {
     setErrorMsg(null);
     setSandboxError(null);
     autoFixAttemptsRef.current = 0;
+    autoDomHealAttemptsRef.current = 0;
     setPrompt("");
     if (!sitePlanOverride) {
       const userMsg: ChatMessage = {
@@ -1786,6 +1788,34 @@ export default function StudioPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sandboxError]);
 
+  // Automatic Pre-Show Visual Self-Heal: fix broken images or 390px horizontal overflow once per build
+  useEffect(() => {
+    if (
+      domAudit &&
+      currentFiles &&
+      !isGenerating &&
+      !isAutoRetrying &&
+      !sandboxError &&
+      autoDomHealAttemptsRef.current < 1 &&
+      (domAudit.brokenImages > 0 || domAudit.hasHorizontalOverflow)
+    ) {
+      autoDomHealAttemptsRef.current += 1;
+      const issues: string[] = [];
+      if (domAudit.brokenImages > 0) {
+        issues.push(
+          `${domAudit.brokenImages} broken <img> tag(s) — replace broken image URLs with valid IMAGE_SEARCH("2-3 words") queries or MEDIA_BANK URLs`
+        );
+      }
+      if (domAudit.hasHorizontalOverflow) {
+        issues.push(
+          `horizontal overflow (${domAudit.scrollWidth}px > ${domAudit.viewportWidth}px) — add overflow-x-hidden on root, wrap tables in overflow-x-auto, and ensure responsive grids/mobile drawer`
+        );
+      }
+      void runSilentAutoFix(issues.join("; "));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [domAudit]);
+
   const handleInspectWebsite = (auditOverride?: LiveDomAudit | null) => {
     if (!currentFiles) return null;
     setQualityStatus("Analyzing");
@@ -2292,6 +2322,7 @@ export default function StudioPage() {
   const handleAutoFix = () => {
     if (!sandboxError) return;
     autoFixAttemptsRef.current = 0;
+    autoDomHealAttemptsRef.current = 0;
     void runSilentAutoFix(sandboxError);
   };
 
