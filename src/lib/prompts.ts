@@ -55,10 +55,13 @@ const MEDIA_BANK = `PHOTOGRAPHY (AI-DRIVEN — MOOD & TONE COHESION):
 - Cross-Section Tone Rule: Every IMAGE_SEARCH("...") on the page MUST match the site's palette mood & lighting (e.g. all warm neutral daylight for cream/ivory luxury sites, or all dark moody studio for obsidian/noir sites) so photos never clash across sections.
 - Orriv automatically resolves every IMAGE_SEARCH("...") call into a real, palette-matched photograph. NEVER invent or hardcode external image URLs.`;
 
-const COMPONENT_COMPOSITION_DIRECTIVE = `PURE COMPONENT COMPOSITION (AI-DRIVEN DESIGN):
-- Design the layout, section flow, visual hierarchy, and color palette organically to fit the user's exact prompt and Website Brief specs.
-- Compose your sections using Orriv's Interactive, Motion, and 3D primitives in "./components/ui" (e.g. BentoGrid, MagicCard, GlareHover, BorderBeam, Pin3DCard, Globe3D, AnimatedBeams, BackgroundBeams, WarpBackground, RetroGrid, MacbookScrollStage, CompareSlider, Lens, WordRotate, HyperText, AuroraText, ScrollBasedVelocity, Marquee, NumberTicker, AnimatedList, DottedMap, InteractiveHoverButton, RainbowButton, Product3DStage, Reveal, ScrollProgressBar) paired with bespoke domain components.
-- Avoid repeating the same generic 3-equal-cards row or boilerplate announcement-bar layout—tailor the composition to what makes this specific brand and product shine.
+const COMPONENT_COMPOSITION_DIRECTIVE = `FUTURISTIC & AWWWARDS COMPONENT COMPOSITION (ANTI-GENERIC-AI):
+- STRICTLY FORBIDDEN: Never output the generic AI boilerplate ("centered pill badge + H1 + 2 buttons + 3 equal rounded-xl feature cards + 3 pricing cards"). Every Home page MUST look bespoke, editorial, and futuristic.
+- REQUIRED HOME ARCHITECTURE (compose directly from "./components/ui"):
+  1) HERO: Use <EditorialSplitHero headlineLead="..." headlineItalic="..." imageUrl={...} calloutTitle="..." /> OR full-bleed <ImageHero> / <ShaderImagePlane effect="wipe"|"rgb"> paired with <KineticTypography> and a floating glass spec card or <TelemetryHUD>.
+  2) KINETIC STRIP & METRICS: <Marquee items={[...]} /> + 4-column <NumberTicker> metrics bar separated by 1px hairline border-[var(--border)] dividers.
+  3) ASYMMETRIC SHOWCASE: <BentoGrid> mixing span={2} and span={1} <BentoCard>s enhanced with <MagicCard> / <GlareHover> / <BorderBeam>, PLUS <InteractiveIndexRows> (01–04) or <CaseStudyShowcase> / <HorizontalStoryTrack> / <CompareSlider>.
+  4) TACTILE INTERACTION: Include <Lens> macro zoom, <Product3DStage>, or interactive <Drawer>/<Modal> configurators.
 - For custom SVG dials/clocks/gauges, ALWAYS set transformOrigin: "center" or SVG transform="rotate(deg cx cy)" so hands/needles stay centered on the pivot.`;
 
 function compactDesignMd(raw: string, maxChars = 7500): string {

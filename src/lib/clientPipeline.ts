@@ -654,8 +654,12 @@ export async function runClientDirectPipeline(
         combined
       );
     const missingRoutes = (hasManyNav && !hasConditionalPages) || hasStubPages;
+    const usesEditorialOrBento =
+      /EditorialSplitHero|BentoGrid|InteractiveIndexRows|CaseStudyShowcase|HorizontalStoryTrack|ShaderImagePlane|CompareSlider|Product3DStage/.test(
+        combined
+      );
 
-    if (!appCode || appLines < 60 || usesGenericHero || missingMotion || missingRoutes) {
+    if (!appCode || appLines < 60 || usesGenericHero || missingMotion || missingRoutes || !usesEditorialOrBento) {
       params.onStatus("Post-Code UI/UX Gate: Auditing routing, motion & accessibility...");
       await yieldToMain();
       try {
