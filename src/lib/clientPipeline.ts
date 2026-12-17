@@ -197,7 +197,11 @@ async function callProviderDirect(opts: {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(bodyPayload),
-      signal,
+      signal: signal
+        ? typeof AbortSignal !== "undefined" && "any" in AbortSignal
+          ? AbortSignal.any([signal, AbortSignal.timeout(45000)])
+          : signal
+        : AbortSignal.timeout(45000),
     });
     const j = (await r.json()) as {
       candidates?: { content?: { parts?: { text?: string }[] } }[];

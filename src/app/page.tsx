@@ -4447,8 +4447,8 @@ export default function StudioPage() {
             </div>
           </div>
 
-          {/* 1-Click Auto-Fix Banner (only shown if all background retries fail) */}
-          {sandboxError && !isAutoRetrying && autoFixAttemptsRef.current >= 3 && (
+          {/* 1-Click Auto-Fix Banner (shown whenever a runtime error occurs and auto-fix is not actively running) */}
+          {sandboxError && !isAutoRetrying && (
             <div className="flex flex-wrap items-center justify-between gap-2 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2 text-xs text-amber-900">
               <div className="truncate max-w-xl">
                 <span className="font-semibold">Build error:</span>{" "}

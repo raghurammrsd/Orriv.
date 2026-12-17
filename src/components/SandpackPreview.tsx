@@ -647,7 +647,8 @@ function buildPreviewDocument(
         window.parent.postMessage({ type: "OPENBOLT_RUNTIME_ERROR", message: text }, "*");
       } catch (e) {}
       var rootEl = document.getElementById("root");
-      if (rootEl && !rootEl.innerHTML.trim()) {
+      var hasVisibleText = !!(rootEl && (rootEl.innerText || "").trim());
+      if (rootEl && (!rootEl.innerHTML.trim() || !hasVisibleText)) {
         rootEl.innerHTML = '<div style="min-height:100vh;background:#09090b;color:#fda4af;padding:24px;font-family:monospace;font-size:12px;"><strong>Runtime Error:</strong><pre style="white-space:pre-wrap;margin-top:8px;">' + text.replace(/</g, "&lt;") + '</pre></div>';
       }
     };
@@ -671,13 +672,33 @@ function buildPreviewDocument(
     });
   </script>
   <script type="module">
-    import * as ReactNS from "react";
-    import * as ReactDOMNS from "react-dom";
-    import * as ReactDOMClientNS from "react-dom/client";
-    import * as LucideNS from "https://esm.sh/lucide-react@0.453.0?external=react&bundle&target=es2020";
-
     let ThreeModule = { __esModule: true, default: {} };
     let AnimeModule = { __esModule: true, default: function() { return { play: function() {}, pause: function() {} }; } };
+
+    let ReactNS, ReactDOMNS, ReactDOMClientNS;
+    try {
+      [ReactNS, ReactDOMNS, ReactDOMClientNS] = await Promise.race([
+        Promise.all([
+          import("react"),
+          import("react-dom"),
+          import("react-dom/client"),
+        ]),
+        new Promise((_, rej) => setTimeout(() => rej(new Error("Timed out loading React from esm.sh")), 7000)),
+      ]);
+    } catch (coreErr) {
+      window.__OPENBOLT_REPORT_ERROR(coreErr && coreErr.message ? coreErr.message : String(coreErr));
+      throw coreErr;
+    }
+
+    let LucideNS = {};
+    try {
+      LucideNS = await Promise.race([
+        import("https://esm.sh/lucide-react@0.453.0?external=react&bundle&target=es2020"),
+        new Promise((_, rej) => setTimeout(() => rej(new Error("lucide-react timeout")), 4000)),
+      ]);
+    } catch {
+      LucideNS = {};
+    }
 
     const ReactObj = ReactNS.default || ReactNS;
     const ReactDOMObj = ReactDOMNS.default || ReactDOMNS;
@@ -747,21 +768,21 @@ function buildPreviewDocument(
       if (/from\s+["']three["']|ThreeShowcaseCanvas|Choreographed3DStage|ShaderImagePlane|ThreeStarsCanvas|ThreeScrollStage|Globe3D|IridescentShaderBg|SilkShaderBg|Particle3DCanvas/.test(appSourcesText)) {
         const ThreeNS = await Promise.race([
           import("https://esm.sh/three@0.170.0?bundle&target=es2020"),
-          new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 12000)),
+          new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 3500)),
         ]);
         if (ThreeNS) ThreeModule = Object.assign({ __esModule: true, default: ThreeNS }, ThreeNS);
       }
       if (/from\s+["']animejs["']/.test(appSourcesText)) {
         const AnimeNS = await Promise.race([
           import("https://esm.sh/animejs@3.2.2?bundle&target=es2020"),
-          new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 8000)),
+          new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 3500)),
         ]);
         if (AnimeNS) AnimeModule = Object.assign({ __esModule: true, default: AnimeNS.default || AnimeNS }, AnimeNS);
       }
       if (/react-aria-components|AriaDialogModal|AriaSelect|AriaTabs/.test(appSourcesText)) {
         const AriaNS = await Promise.race([
           import("https://esm.sh/react-aria-components@1.5.0?external=react,react-dom&target=es2020"),
-          new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 3000)),
+          new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 3500)),
         ]);
         if (AriaNS) {
           AriaModule = Object.assign({ __esModule: true, default: AriaNS }, AriaNS);
@@ -905,6 +926,9 @@ function buildPreviewDocument(
     }
 
     try {
+      if (!window.location.hash) {
+        try { window.history.replaceState(null, "", "#/"); } catch (e) {}
+      }
       loadModule("/index.tsx");
       window.__OPENBOLT_MOUNTED__ = true;
       setTimeout(function() {
@@ -953,7 +977,7 @@ function buildPreviewDocument(
         var msg = "Preview module loader timed out or failed to import React/Lucide from esm.sh. Check network connection or click Reload Preview.";
         if (window.__OPENBOLT_REPORT_ERROR) window.__OPENBOLT_REPORT_ERROR(msg);
       }
-    }, 5000);
+    }, 8000);
   </script>
 </body>
 </html>`;
