@@ -1,9 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
-import { Rocket, X, ExternalLink, CheckCircle2, AlertCircle, KeyRound, Globe, GitBranch } from "lucide-react";
+import JSZip from "jszip";
+import { Rocket, X, ExternalLink, CheckCircle2, AlertCircle, KeyRound, Globe, GitBranch, Share2, Download, Copy, Check } from "lucide-react";
 import type { GeneratedFiles, ThemeConfig } from "@/lib/types";
-import { buildDeployFileMap } from "@/lib/exportBuilder";
+import { buildDeployFileMap, buildNextJsFileMap } from "@/lib/exportBuilder";
+import { publishGistSnapshot } from "@/lib/cloudSync";
 
 interface Props {
   open: boolean;
@@ -26,7 +28,7 @@ export default function PublishModal({
   githubToken,
   onSaveTokens,
 }: Props) {
-  const [target, setTarget] = useState<"vercel" | "github" | "cloudflare">("vercel");
+  const [target, setTarget] = useState<"vercel" | "github" | "cloudflare" | "share">("vercel");
   const [vToken, setVToken] = useState(vercelToken);
   const [gToken, setGToken] = useState(githubToken);
   const [repoName, setRepoName] = useState(
@@ -34,9 +36,50 @@ export default function PublishModal({
   );
   const [deploying, setDeploying] = useState(false);
   const [liveUrl, setLiveUrl] = useState<string | null>(null);
+  const [copiedShare, setCopiedShare] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!open) return null;
+
+  const handleDownloadNextJs = async () => {
+    if (!files) return;
+    const nextMap = buildNextJsFileMap(projectName, files, themeConfig);
+    const zip = new JSZip();
+    for (const [p, content] of Object.entries(nextMap)) {
+      zip.file(p, content);
+    }
+    const blob = await zip.generateAsync({ type: "blob" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(repoName || "orriv-next").toLowerCase()}-nextjs.zip`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCreateShareLink = async () => {
+    if (!files || !gToken.trim()) {
+      setError("Paste a GitHub Personal Access Token (with gist scope) to create a shareable link.");
+      return;
+    }
+    setDeploying(true);
+    setError(null);
+    setLiveUrl(null);
+    onSaveTokens({ github: gToken.trim() });
+    try {
+      const { shareUrl } = await publishGistSnapshot(gToken.trim(), {
+        projectName: projectName || "Orriv Site",
+        files,
+        themeConfig,
+        createdAt: Date.now(),
+      });
+      setLiveUrl(shareUrl);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Share snapshot failed.");
+    } finally {
+      setDeploying(false);
+    }
+  };
 
   const handleDeployVercel = async () => {
     if (!files || !vToken.trim()) {
@@ -173,11 +216,12 @@ export default function PublishModal({
         </div>
 
         <div className="p-5 space-y-4">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {[
               { id: "vercel" as const, label: "Vercel", icon: Globe },
               { id: "github" as const, label: "GitHub Repo", icon: GitBranch },
               { id: "cloudflare" as const, label: "Cloudflare", icon: Rocket },
+              { id: "share" as const, label: "Share Link", icon: Share2 },
             ].map((item) => {
               const Icon = item.icon;
               return (
@@ -270,6 +314,44 @@ export default function PublishModal({
             </div>
           )}
 
+          {target === "share" && (
+            <div className="space-y-2">
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                <KeyRound className="w-3.5 h-3.5 text-slate-400" />
+                <span>GitHub Token (gist scope) for Cloud Sync &amp; Read-Only Link</span>
+              </label>
+              <input
+                type="password"
+                value={gToken}
+                onChange={(e) => setGToken(e.target.value)}
+                placeholder="ghp_..."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:border-indigo-500"
+              />
+              <button
+                type="button"
+                disabled={deploying || !files}
+                onClick={handleCreateShareLink}
+                className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-xs font-semibold cursor-pointer transition"
+              >
+                {deploying ? "Creating Shareable Snapshot..." : "Create Shareable Preview Link"}
+              </button>
+            </div>
+          )}
+
+          {files && (
+            <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-2">
+              <span className="text-[11px] text-slate-500">Need Node/API routes &amp; SSR?</span>
+              <button
+                type="button"
+                onClick={handleDownloadNextJs}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-semibold text-slate-800 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-indigo-600" />
+                <span>Export Next.js Full-Stack (.zip)</span>
+              </button>
+            </div>
+          )}
+
           {error && (
             <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -283,15 +365,29 @@ export default function PublishModal({
                 <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
                 <span className="truncate">{liveUrl}</span>
               </span>
-              <a
-                href={liveUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shrink-0"
-              >
-                <span>Open</span>
-                <ExternalLink className="w-3 h-3" />
-              </a>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(liveUrl);
+                    setCopiedShare(true);
+                    setTimeout(() => setCopiedShare(false), 1800);
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-emerald-200 text-emerald-700 font-semibold cursor-pointer"
+                >
+                  {copiedShare ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                  <span>{copiedShare ? "Copied" : "Copy"}</span>
+                </button>
+                <a
+                  href={liveUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                >
+                  <span>Open</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
             </div>
           )}
         </div>

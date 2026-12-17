@@ -106,8 +106,10 @@ import { buildSystemPrompt, parseLlmResponse } from "@/lib/prompts";
 import { generateDesignBlueprint } from "@/lib/designIntelligence";
 import {
   generateHarmonyTheme,
+  invertThemeMode,
   themeToCssVariables,
 } from "@/lib/colorMath";
+import { loadGistSnapshot } from "@/lib/cloudSync";
 import { DEFAULT_AUTO_THEME } from "@/lib/palettes";
 import { DESIGN_MD_PRESETS } from "@/design-intelligence/knowledge/designMdPresets";
 import {
@@ -706,6 +708,34 @@ export default function StudioPage() {
     setShowPlaybook(null);
   };
 
+  const [activeRoute, setActiveRoute] = useState<string>("#/");
+  const [referenceIntent, setReferenceIntent] = useState<"auto" | "exact" | "inspiration" | "asset">("auto");
+  const hasLoadedShareRef = useRef(false);
+
+  useEffect(() => {
+    if (hasLoadedShareRef.current || typeof window === "undefined") return;
+    const shareId = new URLSearchParams(window.location.search).get("share");
+    if (!shareId) return;
+    hasLoadedShareRef.current = true;
+    void loadGistSnapshot(shareId).then((snap) => {
+      if (!snap || !snap.files) return;
+      setProjectName(snap.projectName || "Shared Snapshot");
+      setThemeConfig(snap.themeConfig);
+      setVersions([
+        {
+          id: `shared-${Date.now()}`,
+          label: "v1 (Shared)",
+          prompt: `Loaded shared snapshot "${snap.projectName}"`,
+          files: snap.files,
+          theme: snap.themeConfig,
+          createdAt: snap.createdAt || Date.now(),
+        },
+      ]);
+      setActiveVersionIdx(0);
+      setActiveScreen("builder");
+      setViewMode("preview");
+    });
+  }, []);
   const BUILD_STEPS = [
     "Orriv Design & Typography Intelligence",
     "Orriv Motion & Component Architecture",
@@ -992,7 +1022,16 @@ export default function StudioPage() {
     projectIdOverride?: string,
     designMdOverride?: string
   ) => {
-    const text = (textOverride ?? prompt).trim();
+    const rawText = (textOverride ?? prompt).trim();
+    const intentPrefix =
+      referenceIntent === "exact"
+        ? "Replicate the exact layout, palette, and typography from this reference: "
+        : referenceIntent === "inspiration"
+          ? "Use this reference as visual inspiration only (adapt cleanly to the brand): "
+          : referenceIntent === "asset"
+            ? "Use the uploaded image as a photo asset (ASSETS) inside the hero/showcase: "
+            : "";
+    const text = intentPrefix && !textOverride ? `${intentPrefix}${rawText}` : rawText;
     if (!text || isGenerating) return;
 
     const isResumeCmd =
@@ -3997,6 +4036,33 @@ export default function StudioPage() {
               </div>
             )}
 
+            {(uploadedMedia.some((m) => m.kind === "image") || /https?:\/\/\S+/i.test(prompt)) && (
+              <div className="flex flex-wrap items-center gap-1 px-1">
+                <span className="text-[10px] font-semibold text-slate-500 mr-1">Ref Mode:</span>
+                {(
+                  [
+                    { id: "auto", label: "Auto" },
+                    { id: "exact", label: "Exact Match" },
+                    { id: "inspiration", label: "Inspiration" },
+                    { id: "asset", label: "Hero Asset" },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setReferenceIntent(m.id)}
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-medium border cursor-pointer transition ${
+                      referenceIntent === m.id
+                        ? "bg-indigo-600 border-indigo-600 text-white"
+                        : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -4223,6 +4289,55 @@ export default function StudioPage() {
                         : DESIGN_MD_PRESETS.find((p) => p.id === selectedDesignMdId)?.name.split(" ")[0] || "Set"}
                 </span>
               </button>
+
+              {currentFiles && (
+                <button
+                  type="button"
+                  onClick={() => setThemeConfig((prev) => invertThemeMode(prev))}
+                  title={`Switch preview to ${themeConfig.mode === "dark" ? "Light" : "Dark"} mode`}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[11px] font-medium text-slate-800 cursor-pointer transition"
+                >
+                  {themeConfig.mode === "dark" ? (
+                    <Sun className="w-3 h-3 text-amber-500" />
+                  ) : (
+                    <Moon className="w-3 h-3 text-indigo-600" />
+                  )}
+                </button>
+              )}
+
+              {currentFiles && (() => {
+                const combined = Object.values(currentFiles).join("\n");
+                const detected = new Set<string>(["#/"]);
+                for (const m of combined.matchAll(/navigate\(\s*["']([^"']+)["']\s*\)/g)) {
+                  const slug = m[1].replace(/^#?\/?/, "");
+                  detected.add(slug ? `#/${slug}` : "#/");
+                }
+                for (const m of combined.matchAll(/activePage\s*===\s*["']([^"']+)["']/g)) {
+                  const slug = m[1].replace(/^#?\/?/, "");
+                  detected.add(slug && slug !== "home" ? `#/${slug}` : "#/");
+                }
+                const routeList = Array.from(detected);
+                if (routeList.length < 2) return null;
+                return (
+                  <select
+                    aria-label="Preview route switcher"
+                    value={routeList.includes(activeRoute) ? activeRoute : "#/"}
+                    onChange={(e) => {
+                      const r = e.target.value;
+                      setActiveRoute(r);
+                      setViewMode("preview");
+                      visualBridgeRef.current?.({ type: "OPENBOLT_NAVIGATE_ROUTE", route: r });
+                    }}
+                    className="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-mono text-slate-700 cursor-pointer"
+                  >
+                    {routeList.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                );
+              })()}
 
               {/* Viewport Switcher */}
               <div className="hidden sm:flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg">

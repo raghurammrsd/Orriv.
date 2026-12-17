@@ -520,6 +520,22 @@ function buildPreviewDocument(
           }
           collectAndPostSections();
         }
+      } else if (ev.data && ev.data.type === "OPENBOLT_NAVIGATE_ROUTE" && typeof ev.data.route === "string") {
+        var nextHash = ev.data.route.indexOf("#") === 0 ? ev.data.route : "#" + (ev.data.route.indexOf("/") === 0 ? ev.data.route : "/" + ev.data.route);
+        try {
+          window.location.hash = nextHash;
+          window.dispatchEvent(new HashChangeEvent("hashchange"));
+        } catch {}
+        var slug = nextHash.replace(/^#\/?/, "").toLowerCase() || "home";
+        var navBtns = Array.prototype.slice.call(document.querySelectorAll("nav button, header button, nav a, header a"));
+        for (var nb = 0; nb < navBtns.length; nb++) {
+          var txt = (navBtns[nb].textContent || "").trim().toLowerCase();
+          if (txt === slug || (slug === "home" && (txt === "home" || txt === "overview"))) {
+            navBtns[nb].click();
+            break;
+          }
+        }
+        window.scrollTo(0, 0);
       } else if (ev.data && ev.data.type === "OPENBOLT_RUN_BROWSER_TEST") {
         (async function() {
           var jsErrors = [];

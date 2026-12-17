@@ -296,6 +296,27 @@ export function enforceThemeContrast<T extends Record<string, string | undefined
   return out as T;
 }
 
+export function invertThemeMode(theme: ThemeConfig): ThemeConfig {
+  const nextMode: "light" | "dark" = theme.mode === "dark" ? "light" : "dark";
+  const isDark = nextMode === "dark";
+  const swapped = enforceThemeContrast({
+    ...theme.tokens,
+    bg: isDark ? "#0B0D12" : "#FAF9F6",
+    surface: isDark ? "#131720" : "#F2EFE9",
+    elevatedSurface: isDark ? "#1B2130" : "#E8E3DA",
+    text: isDark ? "#F8FAFC" : "#141413",
+    muted: isDark ? "#94A3B8" : "#64748B",
+    border: isDark ? "#262C3D" : "#E2DDD4",
+    inputBg: isDark ? "#181D29" : "#FFFFFF",
+  });
+  return {
+    ...theme,
+    isAuto: false,
+    mode: nextMode,
+    tokens: swapped,
+  };
+}
+
 export function themeToCssVariables(theme: ThemeConfig): string {
   const t = enforceThemeContrast(theme.tokens);
   const angle = theme.gradientAngle ?? 135;

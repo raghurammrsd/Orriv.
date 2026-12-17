@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import { parseLlmResponse } from "@/lib/prompts";
 import { findFirstCompileError, synthesizeThemePatchFromPlan } from "@/lib/compileCheck";
 import { UI_KIT_FILES } from "@/lib/uiKit";
-import { enforceThemeContrast, getContrastRatio } from "@/lib/colorMath";
-import { buildDeployFileMap } from "@/lib/exportBuilder";
+import { enforceThemeContrast, getContrastRatio, invertThemeMode } from "@/lib/colorMath";
+import { buildDeployFileMap, buildNextJsFileMap } from "@/lib/exportBuilder";
 import { DEFAULT_LIGHT_THEME } from "@/lib/palettes";
 
 describe("Orriv Core Regression Suite", () => {
@@ -92,5 +92,23 @@ export default function App() { return <div>Hello</div>; }
     expect(map["index.html"]).toContain("data:image/svg+xml,");
     expect(map["DESIGN.md"]).toBe("# DESIGN.md");
     expect(map["src/App.tsx"]).toContain("export default function App()");
+  });
+
+  it("invertThemeMode flips light/dark cleanly while preserving >= 4.5:1 contrast", () => {
+    const flipped = invertThemeMode(DEFAULT_LIGHT_THEME);
+    expect(flipped.mode).toBe("dark");
+    expect(getContrastRatio(flipped.tokens.text, flipped.tokens.bg)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("buildNextJsFileMap generates Next.js App Router + API routes + Supabase submit handler", () => {
+    const nextMap = buildNextJsFileMap(
+      "Atelier Crumb",
+      { "/App.tsx": "export default function App() { return <div>Hi</div>; }" },
+      DEFAULT_LIGHT_THEME
+    );
+    expect(nextMap["package.json"]).toContain('"next"');
+    expect(nextMap["src/app/api/health/route.ts"]).toContain("NextResponse.json");
+    expect(nextMap["src/app/api/submit/route.ts"]).toContain("NEXT_PUBLIC_SUPABASE_URL");
+    expect(nextMap["src/App.tsx"]).toContain('"use client"');
   });
 });
