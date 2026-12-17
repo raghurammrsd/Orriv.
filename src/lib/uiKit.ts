@@ -6607,6 +6607,94 @@ export function FileDropzone({
     </label>
   );
 }
+
+export function InteractiveWorkflowMockup({
+  title = "Autonomous Pipeline",
+  nodes = [
+    { id: "n1", label: "Trigger Event", meta: "Webhook / Cron", status: "Ready" },
+    { id: "n2", label: "AI Reasoning", meta: "Structured JSON", status: "Active" },
+    { id: "n3", label: "Edge Action", meta: "Postgres + Alert", status: "Synced" },
+  ],
+}: {
+  title?: string;
+  nodes?: { id: string; label: string; meta: string; status: string }[];
+}) {
+  const [activeId, setActiveId] = useState(nodes[1]?.id || nodes[0]?.id || "n1");
+  return (
+    <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-[var(--text)]">{title}</span>
+        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full border border-[var(--border)] text-[var(--primary)]">
+          LIVE GRAPH
+        </span>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-center">
+        {(Array.isArray(nodes) ? nodes : []).map((n, idx) => {
+          const active = activeId === n.id;
+          return (
+            <button
+              key={n.id}
+              type="button"
+              onClick={() => setActiveId(n.id)}
+              className={cn(
+                "text-left p-3.5 rounded-xl border transition cursor-pointer space-y-1",
+                active
+                  ? "border-[var(--primary)] bg-[var(--bg)] shadow-sm"
+                  : "border-[var(--border)] bg-[var(--bg)]/60 hover:border-[var(--primary)]/50"
+              )}
+            >
+              <div className="flex items-center justify-between text-[10px] font-mono text-[var(--muted)]">
+                <span>0{idx + 1}</span>
+                <span className={active ? "text-[var(--primary)] font-semibold" : ""}>{n.status}</span>
+              </div>
+              <div className="text-xs font-semibold text-[var(--text)]">{n.label}</div>
+              <div className="text-[11px] text-[var(--muted)]">{n.meta}</div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function LiveApiPlayground({
+  endpoint = "/v1/analyze",
+  method = "POST",
+  samplePayload = '{\n  "model": "orriv-core",\n  "stream": true\n}',
+  sampleResponse = '{\n  "status": "ok",\n  "latencyMs": 42,\n  "score": 98.4\n}',
+}: {
+  endpoint?: string;
+  method?: string;
+  samplePayload?: string;
+  sampleResponse?: string;
+}) {
+  const [ran, setRan] = useState(false);
+  return (
+    <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
+      <div className="px-4 py-2.5 border-b border-[var(--border)] flex items-center justify-between gap-2 bg-[var(--bg)]">
+        <div className="flex items-center gap-2 text-xs font-mono">
+          <span className="px-2 py-0.5 rounded bg-[var(--primary)] text-[var(--primary-fg)] text-[10px] font-bold">
+            {method}
+          </span>
+          <span className="text-[var(--text)] truncate">{endpoint}</span>
+        </div>
+        <button
+          type="button"
+          onClick={() => setRan(true)}
+          className="px-3 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-fg)] text-[11px] font-semibold cursor-pointer hover:opacity-90 transition"
+        >
+          {ran ? "200 OK · Re-run" : "Run Request"}
+        </button>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[var(--border)] font-mono text-[11px]">
+        <pre className="p-4 text-[var(--muted)] overflow-x-auto">{samplePayload}</pre>
+        <pre className="p-4 text-[var(--text)] overflow-x-auto">
+          {ran ? sampleResponse : "// Click 'Run Request' to inspect live response"}
+        </pre>
+      </div>
+    </div>
+  );
+}
 `;
 
 const UI_SINGLE_BUNDLE =

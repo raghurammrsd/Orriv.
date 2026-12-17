@@ -2461,7 +2461,12 @@ export default function StudioPage() {
     }
 
     for (const [filePath, content] of Object.entries(allFiles)) {
-      zip.file(`src/${filePath.replace(/^\//, "")}`, content);
+      const cleanFp = filePath.replace(/^\//, "");
+      if (cleanFp === "DESIGN.md" || cleanFp.startsWith("supabase/")) {
+        zip.file(cleanFp, content);
+      } else {
+        zip.file(`src/${cleanFp}`, content);
+      }
     }
     const prodAssetsCode = `export const ASSETS: Record<string, string> = {\n${uploadedMedia
       .map((m) => `  ${JSON.stringify(m.key)}: ${JSON.stringify(`/media/${m.key}`)},`)
@@ -2483,9 +2488,16 @@ export default function StudioPage() {
         ? seoConfig.title
         : savedProjects.find((p) => p.id === activeProjectId)?.name ||
           "Orriv App";
+    const safeDesc = seoConfig.description.replace(/"/g, "&quot;");
+    const favPrimary = themeConfig.tokens.primary || "#111827";
+    const favFg = themeConfig.tokens.primaryFg || "#FFFFFF";
+    const favChar = exportTitle.trim().charAt(0).toUpperCase() || "O";
+    const svgFav = encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${favPrimary}"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="${favFg}" font-family="system-ui,sans-serif" font-weight="700" font-size="32">${favChar}</text></svg>`
+    );
     zip.file(
       "index.html",
-      `<!doctype html>\n<html lang="en">\n  <head>\n    <meta charset="UTF-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n    <title>${exportTitle.replace(/</g, "&lt;")}</title>\n    <meta name="description" content="${seoConfig.description.replace(/"/g, "&quot;")}" />\n    <script src="https://cdn.tailwindcss.com"></script>\n  </head>\n  <body>\n    <div id="root"></div>\n    <script type="module" src="/src/main.tsx"></script>\n  </body>\n</html>\n`
+      `<!doctype html>\n<html lang="en">\n  <head>\n    <meta charset="UTF-8" />\n    <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n    <title>${exportTitle.replace(/</g, "&lt;")}</title>\n    <meta name="description" content="${safeDesc}" />\n    <meta property="og:title" content="${exportTitle.replace(/"/g, "&quot;")}" />\n    <meta property="og:description" content="${safeDesc}" />\n    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${svgFav}" />\n    <script src="https://cdn.tailwindcss.com"></script>\n  </head>\n  <body>\n    <div id="root"></div>\n    <script type="module" src="/src/main.tsx"></script>\n  </body>\n</html>\n`
     );
     zip.file("public/sitemap.xml", buildSitemapXml(seoConfig));
     zip.file("public/structured-data.json", buildStructuredDataJson(seoConfig));
@@ -4333,6 +4345,40 @@ export default function StudioPage() {
           {/* Live Preview, Code, Quality Inspector OR Pre-Generation Color Studio */}
           {currentFiles && viewMode === "quality" ? (
             <div className="space-y-3 flex-1 min-h-0 overflow-y-auto pr-1">
+              {activeVersionIdx > 0 && (() => {
+                const prevFiles = versions[activeVersionIdx - 1]?.files || {};
+                const changed = Array.from(
+                  new Set([...Object.keys(currentFiles), ...Object.keys(prevFiles)])
+                ).filter((p) => currentFiles[p] !== prevFiles[p]);
+                if (changed.length === 0) return null;
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-indigo-50/70 border border-indigo-200/80 text-xs">
+                    <div className="flex flex-wrap items-center gap-1.5 text-indigo-950">
+                      <span className="font-semibold">
+                        Latest Edit ({versions[activeVersionIdx - 1]?.label} → {versions[activeVersionIdx]?.label}):
+                      </span>
+                      {changed.map((p) => (
+                        <span
+                          key={p}
+                          className="px-2 py-0.5 rounded-md bg-white border border-indigo-200 font-mono text-[10.5px] text-indigo-700"
+                        >
+                          {p}
+                        </span>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowCodeDiff(true);
+                        setViewMode("code");
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold cursor-pointer"
+                    >
+                      View Diff
+                    </button>
+                  </div>
+                );
+              })()}
               <QualityInspector
               report={qualityReport}
               status={qualityStatus}

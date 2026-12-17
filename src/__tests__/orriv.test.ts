@@ -2,6 +2,9 @@ import { describe, it, expect } from "vitest";
 import { parseLlmResponse } from "@/lib/prompts";
 import { findFirstCompileError, synthesizeThemePatchFromPlan } from "@/lib/compileCheck";
 import { UI_KIT_FILES } from "@/lib/uiKit";
+import { enforceThemeContrast, getContrastRatio } from "@/lib/colorMath";
+import { buildDeployFileMap } from "@/lib/exportBuilder";
+import { DEFAULT_LIGHT_THEME } from "@/lib/palettes";
 
 describe("Orriv Core Regression Suite", () => {
   it("parseLlmResponse parses <summary>, <theme>, and <file> blocks cleanly", () => {
@@ -58,5 +61,36 @@ export default function App() { return <div>Hello</div>; }
     expect(uiSource).toContain("safeNode(primaryCta)");
     expect(uiSource).toContain("safeNode(actions)");
     expect(uiSource).toContain("clipPath");
+    expect(uiSource).toContain("InteractiveWorkflowMockup");
+    expect(uiSource).toContain("LiveApiPlayground");
+  });
+
+  it("enforceThemeContrast auto-fixes low-contrast text and primaryFg tokens to >= 4.5:1", () => {
+    const fixed = enforceThemeContrast({
+      bg: "#0B0F17",
+      text: "#1E293B",
+      primary: "#FDE047",
+      primaryFg: "#FFFFFF",
+    });
+    expect(getContrastRatio(fixed.text!, fixed.bg!)).toBeGreaterThanOrEqual(4.5);
+    expect(getContrastRatio(fixed.primaryFg!, fixed.primary!)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("buildDeployFileMap produces complete Vite project with SEO meta and SVG favicon", () => {
+    const map = buildDeployFileMap(
+      "Atelier Crumb",
+      {
+        "/App.tsx": "export default function App() { return null; }",
+        "/DESIGN.md": "# DESIGN.md",
+      },
+      DEFAULT_LIGHT_THEME,
+      { title: "Atelier Crumb", description: "Artisan sourdough bakery" }
+    );
+    expect(map["package.json"]).toContain('"vite"');
+    expect(map["vite.config.ts"]).toContain("@vitejs/plugin-react");
+    expect(map["index.html"]).toContain("<meta property=\"og:title\" content=\"Atelier Crumb\"");
+    expect(map["index.html"]).toContain("data:image/svg+xml,");
+    expect(map["DESIGN.md"]).toBe("# DESIGN.md");
+    expect(map["src/App.tsx"]).toContain("export default function App()");
   });
 });

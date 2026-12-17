@@ -265,6 +265,7 @@ function healGeneratedFiles(files: GeneratedFiles): GeneratedFiles {
       if (missingHooks.length > 0 && !/import\s+.*from\s+["']react["']/.test(source)) {
         source = `import React, { ${missingHooks.join(", ")} } from "react";\n${source}`;
       }
+      source = source.replace(/<img\b(?![^>]*\bloading=)/gi, '<img loading="lazy" decoding="async"');
     }
     healed[path] = source;
   }

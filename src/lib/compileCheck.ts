@@ -1,5 +1,6 @@
 import { transform } from "sucrase";
 import { KIT_PATHS } from "./prompts";
+import { enforceThemeContrast } from "./colorMath";
 import type { GeneratedFiles } from "./types";
 
 export function synthesizeThemePatchFromPlan(
@@ -40,9 +41,10 @@ export function synthesizeThemePatchFromPlan(
   if (text) tokens.text = text;
   if (muted) tokens.muted = muted;
   if (border) tokens.border = border;
+  const safeTokens = enforceThemeContrast(tokens);
   const brandName =
     plan.match(/\*\*Brand Name:\*\*\s*([^\n(]+)/i)?.[1]?.trim() || "AI Brand Palette";
-  return { mode, name: brandName, tokens };
+  return { mode, name: brandName, tokens: safeTokens as Record<string, string> };
 }
 
 export function findFirstCompileError(

@@ -274,8 +274,30 @@ export function generateHarmonyTheme(
   };
 }
 
+export function enforceThemeContrast<T extends Record<string, string | undefined>>(
+  tokens: T
+): T {
+  const out: Record<string, string | undefined> = { ...tokens };
+  const bg = out.bg;
+  if (bg && out.text && getContrastRatio(out.text, bg) < 4.5) {
+    out.text = suggestAccessibleForeground(bg);
+  }
+  if (bg && out.muted && getContrastRatio(out.muted, bg) < 3.0) {
+    const parsedBg = parseColorToRgba(bg);
+    const darkBg = parsedBg ? getRelativeLuminance(parsedBg) < 0.45 : false;
+    out.muted = darkBg ? "#A1A1AA" : "#52525B";
+  }
+  if (out.primary) {
+    const currentFg = out.primaryFg;
+    if (!currentFg || getContrastRatio(currentFg, out.primary) < 4.5) {
+      out.primaryFg = suggestAccessibleForeground(out.primary);
+    }
+  }
+  return out as T;
+}
+
 export function themeToCssVariables(theme: ThemeConfig): string {
-  const t = theme.tokens;
+  const t = enforceThemeContrast(theme.tokens);
   const angle = theme.gradientAngle ?? 135;
   return `:root {
   --primary: ${t.primary};
