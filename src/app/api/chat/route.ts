@@ -151,6 +151,11 @@ async function applyQualityParityPass(params: {
     /EditorialSplitHero|BentoGrid|InteractiveIndexRows|CaseStudyShowcase|HorizontalStoryTrack|ShaderImagePlane|CompareSlider|Product3DStage/.test(
       combinedSource
     );
+  const missingDisplayFont = !/fontFamily\s*:/i.test(combinedSource);
+  const hasAiCliches =
+    /\b(elevate your|unleash the power|unlock the power|crafted with passion|john doe|jane smith)\b/i.test(
+      combinedSource
+    );
   const needsUpgrade =
     !appCode ||
     appLines < 65 ||
@@ -158,6 +163,8 @@ async function applyQualityParityPass(params: {
     uiCount < 4 ||
     motionUiUxCount < 2 ||
     !usesEditorialOrBento ||
+    missingDisplayFont ||
+    hasAiCliches ||
     usesGenericHeroSplit ||
     missingScrollMotion ||
     missingMultiPageRouting ||
@@ -183,7 +190,7 @@ async function applyQualityParityPass(params: {
       designMd: body.designMd || null,
       prompt: `Polish and upgrade this website for "${(body.prompt || "").trim()}" using Orriv's UI/UX Pro Max & Motion Gate:
 1. Ensure <theme>{"mode":"light"|"dark","name":"...","tokens":{"bg":"#...","surface":"#...","primary":"#...","primaryFg":"#...","accent":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> is emitted with brand-authentic colors (never default #2563eb SaaS blue unless requested) and all surfaces/buttons use var(--bg), var(--surface), var(--primary), var(--primary-fg), var(--text).
-2. Ensure <GlassNavbar logo="<Brand Name>" links={[...]} /> is rendered at the top, every <ImageHero> / <MediaCard> / <ShaderImagePlane> has imageUrl="IMAGE_SEARCH(\\"specific descriptive subject\\")" without fictional brand names, replace any generic equal-width cards with futuristic asymmetric primitives (EditorialSplitHero or ShaderImagePlane hero, asymmetric BentoGrid with MagicCard/BorderBeam, InteractiveIndexRows, CaseStudyShowcase or HorizontalStoryTrack), and use at least 4 distinct "./components/ui" primitives.
+2. Ensure <GlassNavbar logo="<Brand Name>" links={[...]} /> is rendered at the top, every <ImageHero> / <MediaCard> / <ShaderImagePlane> has imageUrl="IMAGE_SEARCH(\\"specific descriptive subject\\")" without fictional brand names, replace any generic equal-width cards with futuristic asymmetric primitives (EditorialSplitHero or ShaderImagePlane hero, asymmetric BentoGrid with MagicCard/BorderBeam, InteractiveIndexRows, CaseStudyShowcase or HorizontalStoryTrack), apply domain-matched display typography via style={{ fontFamily: ... }}, remove any AI clichés ("Elevate your", "Seamless", "John Doe"), and use at least 4 distinct "./components/ui" primitives.
 3. MANDATORY MOTION & UI/UX PRO MAX UPGRADE: Include <ScrollProgressBar />, wrap sections in <Reveal>, and compose at least 3 category-appropriate interactive/motion primitives from "./components/ui" (e.g., StaggerGrid, NumberTicker, Marquee, InteractiveIndexRows, ParallaxSection, ShaderImagePlane, Choreographed3DStage, HorizontalStoryTrack, CompareSlider, Lens, BentoGrid, MagicCard, BorderBeam, KineticTypography, or animejs timelines) tailored to the brand. Remove any generic pill-badge-above-H1 + 3-KPI stat strip or HeroSplit/HeroCentered if present.
 4. MULTI-PAGE ROUTING & MODULAR /pages/*.tsx: If the navbar has 3+ links, sync activePage state with window.location.hash (#/, #/services, #/work, #/about, #/contact) and split each route into dedicated /pages/*.tsx files (e.g. /pages/HomePage.tsx, /pages/CatalogPage.tsx, /pages/AboutPage.tsx, /pages/ContactPage.tsx) imported by /App.tsx, with 100% unique layout/sections/copy per page (zero reused Home blocks or "Coming soon" stubs). Use <button type="button"> for interactive cards and add aria-label on icon-only buttons.`,
       currentFiles: result.files,

@@ -62,6 +62,10 @@ const COMPONENT_COMPOSITION_DIRECTIVE = `FUTURISTIC & AWWWARDS COMPONENT COMPOSI
   2) KINETIC STRIP & METRICS: <Marquee items={[...]} /> + 4-column <NumberTicker> metrics bar separated by 1px hairline border-[var(--border)] dividers.
   3) ASYMMETRIC SHOWCASE: <BentoGrid> mixing span={2} and span={1} <BentoCard>s enhanced with <MagicCard> / <GlareHover> / <BorderBeam>, PLUS <InteractiveIndexRows> (01–04) or <CaseStudyShowcase> / <HorizontalStoryTrack> / <CompareSlider>.
   4) TACTILE INTERACTION: Include <Lens> macro zoom, <Product3DStage>, or interactive <Drawer>/<Modal> configurators.
+- GOLDEN CRAFT REFERENCE (match this typographic precision & hairline spacing):
+  \`<section className="py-20 sm:py-28 border-t border-[var(--border)] bg-[var(--surface)]"><div className="max-w-6xl mx-auto px-6 space-y-12"><div className="flex items-end justify-between gap-4 border-b border-[var(--border)] pb-6"><h2 className="text-3xl sm:text-5xl tracking-[-0.03em] leading-[1.05]" style={{ fontFamily: "'Instrument Serif', serif" }}>Crafted for <span className="italic text-[var(--primary)]">permanence</span></h2><span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--muted)]">01 / ARCHIVE</span></div></div></section>\`
+- ABOVE-THE-FOLD HERO LOCK: Keep the first 100vh viewport clean and sculptural (oversized headline + concise 1-sentence subtitle + 1-2 crisp CTAs + hero photo or InteractiveWorkflowMockup/ThreeShowcaseCanvas)—zero cramped 3-card rows above the fold.
+- ANTI-CLICHÉ COPY & RICH DATA (MANDATORY): NEVER write generic AI filler ("Elevate your", "Seamless experience", "Unlock the power", "Crafted with passion", "John Doe", "Jane Smith", "Acme Corp"). Write authentic, specific copy, prices, materials/specs, and 6-8 rich multi-field items in /mockData.ts.
 - For custom SVG dials/clocks/gauges, ALWAYS set transformOrigin: "center" or SVG transform="rotate(deg cx cy)" so hands/needles stay centered on the pivot.`;
 
 function compactDesignMd(raw: string, maxChars = 7500): string {

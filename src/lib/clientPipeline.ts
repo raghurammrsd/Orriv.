@@ -661,8 +661,22 @@ export async function runClientDirectPipeline(
       /EditorialSplitHero|BentoGrid|InteractiveIndexRows|CaseStudyShowcase|HorizontalStoryTrack|ShaderImagePlane|CompareSlider|Product3DStage/.test(
         combined
       );
+    const missingDisplayFont = !/fontFamily\s*:/i.test(combined);
+    const hasAiCliches =
+      /\b(elevate your|unleash the power|unlock the power|crafted with passion|john doe|jane smith)\b/i.test(
+        combined
+      );
 
-    if (!appCode || appLines < 60 || usesGenericHero || missingMotion || missingRoutes || !usesEditorialOrBento) {
+    if (
+      !appCode ||
+      appLines < 60 ||
+      usesGenericHero ||
+      missingMotion ||
+      missingRoutes ||
+      !usesEditorialOrBento ||
+      missingDisplayFont ||
+      hasAiCliches
+    ) {
       params.onStatus("Post-Code UI/UX Gate: Auditing routing, motion & accessibility...");
       await yieldToMain();
       try {
@@ -670,7 +684,7 @@ export async function runClientDirectPipeline(
           files,
           `Polish and upgrade this website for "${trimmedPrompt}" using Orriv's UI/UX Pro Max & Motion Gate:
 1. Ensure <theme>{"mode":"light"|"dark","name":"...","tokens":{"bg":"#...","surface":"#...","primary":"#...","primaryFg":"#...","accent":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> is emitted with brand-authentic colors.
-2. Include <ScrollProgressBar />, wrap sections in <Reveal>, and compose at least 3 interactive/motion primitives from "./components/ui" (e.g., EditorialSplitHero, CaseStudyShowcase, InteractiveIndexRows, StaggerGrid, NumberTicker, Marquee, ParallaxSection, BentoGrid, Choreographed3DStage).
+2. Include <ScrollProgressBar />, wrap sections in <Reveal>, apply domain-matched display typography via style={{ fontFamily: ... }}, remove any generic AI clichés ("Elevate your", "John Doe"), and compose at least 3 interactive/motion primitives from "./components/ui" (e.g., EditorialSplitHero, CaseStudyShowcase, InteractiveIndexRows, StaggerGrid, NumberTicker, Marquee, ParallaxSection, BentoGrid, Choreographed3DStage).
 3. If navbar has 3+ links, sync activePage state with window.location.hash (#/, #/services, #/work, #/about, #/contact) so clicking nav links switches dedicated views, and ensure EVERY page has unique sections, layout, and copy (never reuse Home blocks or render "Coming soon" stubs).`,
           useCompact,
           params.aesthetic || "auto",
