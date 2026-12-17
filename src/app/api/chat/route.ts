@@ -98,6 +98,7 @@ async function applyQualityParityPass(params: {
     deviceTarget?: DeviceTarget;
     mediaAssets?: { key: string; kind: "image" | "video" }[];
     themeConfig?: ThemeConfig | null;
+    designMd?: string | null;
     prompt?: string;
     currentFiles?: GeneratedFiles | null;
   };
@@ -179,6 +180,7 @@ async function applyQualityParityPass(params: {
       deviceTarget: body.deviceTarget || "desktop",
       mediaAssets: body.mediaAssets || [],
       themeConfig: body.themeConfig || null,
+      designMd: body.designMd || null,
       prompt: `Polish and upgrade this website for "${(body.prompt || "").trim()}" using Orriv's UI/UX Pro Max & Motion Gate:
 1. Ensure <theme>{"mode":"light"|"dark","name":"...","tokens":{"bg":"#...","surface":"#...","primary":"#...","primaryFg":"#...","accent":"#...","text":"#...","muted":"#...","border":"#..."}}</theme> is emitted with brand-authentic colors (never default #2563eb SaaS blue unless requested) and all surfaces/buttons use var(--bg), var(--surface), var(--primary), var(--primary-fg), var(--text).
 2. Ensure <GlassNavbar logo="<Brand Name>" links={[...]} /> is rendered at the top, every <ImageHero> / <MediaCard> / <ShaderImagePlane> has imageUrl="IMAGE_SEARCH(\\"specific descriptive subject\\")" without fictional brand names, replace any generic equal-width cards with futuristic asymmetric primitives (EditorialSplitHero or ShaderImagePlane hero, asymmetric BentoGrid with MagicCard/BorderBeam, InteractiveIndexRows, CaseStudyShowcase or HorizontalStoryTrack), and use at least 4 distinct "./components/ui" primitives.
@@ -224,6 +226,7 @@ async function applyQualityParityPass(params: {
             deviceTarget: body.deviceTarget || "desktop",
             mediaAssets: body.mediaAssets || [],
             themeConfig: body.themeConfig || null,
+            designMd: body.designMd || null,
             prompt: isHome
               ? `Expand ONLY ${pagePath} into a complete flagship Home page (6–7 distinct sections: EditorialSplitHero/ShaderImagePlane + Marquee + NumberTicker Metrics + Asymmetric BentoGrid with MagicCard/BorderBeam + CaseStudyShowcase/HorizontalStoryTrack + InteractiveIndexRows + CTA) with generous py-20 sm:py-28 spacing, p-6/gap-6 cards, and curated IMAGE_SEARCH("2-3 words") photos. Preserve its exact exported name, props, and imports.\n\nCurrent ${pagePath}:\n\`\`\`tsx\n${pageSrc}\n\`\`\`\nReturn ONLY <file path="${pagePath}">...</file>.`
               : `Expand ONLY ${pagePath} into a rich, flagship-depth page (3–5 unique sections with interactive state/filters/cards/forms, py-20 spacing, p-6/gap-6 cards, Reveal/StaggerGrid scroll motion, and domain-authentic IMAGE_SEARCH("2-3 words") photos). Preserve its exact exported component name, props, and imports.\n\nCurrent ${pagePath}:\n\`\`\`tsx\n${pageSrc}\n\`\`\`\nReturn ONLY <file path="${pagePath}">...</file>.`,
@@ -398,6 +401,7 @@ export async function POST(req: NextRequest) {
                 mediaAssets: body.mediaAssets || [],
                 themeConfig: body.themeConfig || null,
                 sitePlan: body.sitePlan || null,
+                designMd: body.designMd || null,
                 conversationHistory: body.conversationHistory,
                 prompt: (body.prompt || "").trim(),
               });

@@ -678,7 +678,15 @@ export async function runClientDirectPipeline(
           params.blueprintId,
           params.deviceTarget || "desktop",
           params.mediaAssets || [],
-          params.themeConfig
+          params.themeConfig,
+          null,
+          null,
+          undefined,
+          false,
+          null,
+          architecturalPlan || null,
+          params.conversationHistory,
+          params.designMd || null
         );
         const gateRaw = await callProviderDirect({
           provider,
@@ -723,8 +731,8 @@ export async function runClientDirectPipeline(
               temperature: 0.45,
               signal: params.signal,
               prompt: isHome
-                ? `Expand ONLY ${pagePath} into a complete flagship Home page (6–7 distinct sections: EditorialSplitHero/ShaderImagePlane + Marquee + NumberTicker Metrics + Asymmetric BentoGrid with MagicCard/BorderBeam + CaseStudyShowcase/HorizontalStoryTrack + InteractiveIndexRows + CTA) with generous py-20 sm:py-28 spacing, p-6/gap-6 cards, and curated IMAGE_SEARCH("2-3 words") photos. Preserve its exact exported name, props, and imports from "../components/ui" / "../mockData" / "../types".\n\nCurrent ${pagePath}:\n\`\`\`tsx\n${pageSrc}\n\`\`\`\nReturn ONLY <file path="${pagePath}">...</file>.`
-                : `Expand ONLY ${pagePath} into a rich, flagship-depth page (3–5 unique sections with interactive state/filters/cards/forms, py-20 spacing, p-6/gap-6 cards, Reveal/StaggerGrid scroll motion, and domain-authentic IMAGE_SEARCH("2-3 words") photos). Preserve its exact exported component name, props, and imports from "../components/ui" / "../mockData" / "../types".\n\nCurrent ${pagePath}:\n\`\`\`tsx\n${pageSrc}\n\`\`\`\nReturn ONLY <file path="${pagePath}">...</file>.`,
+                ? `Expand ONLY ${pagePath} into a complete flagship Home page (6–7 distinct sections: EditorialSplitHero/ShaderImagePlane + Marquee + NumberTicker Metrics + Asymmetric BentoGrid with MagicCard/BorderBeam + CaseStudyShowcase/HorizontalStoryTrack + InteractiveIndexRows + CTA) with generous py-20 sm:py-28 spacing, p-6/gap-6 cards, and curated IMAGE_SEARCH("2-3 words") photos. Preserve its exact exported name, props, and imports from "../components/ui" / "../mockData" / "../types".${params.designMd ? `\n\nStrictly follow this DESIGN.md:\n${params.designMd.slice(0, 2800)}` : ""}\n\nCurrent ${pagePath}:\n\`\`\`tsx\n${pageSrc}\n\`\`\`\nReturn ONLY <file path="${pagePath}">...</file>.`
+                : `Expand ONLY ${pagePath} into a rich, flagship-depth page (3–5 unique sections with interactive state/filters/cards/forms, py-20 spacing, p-6/gap-6 cards, Reveal/StaggerGrid scroll motion, and domain-authentic IMAGE_SEARCH("2-3 words") photos). Preserve its exact exported component name, props, and imports from "../components/ui" / "../mockData" / "../types".${params.designMd ? `\n\nStrictly follow this DESIGN.md:\n${params.designMd.slice(0, 2800)}` : ""}\n\nCurrent ${pagePath}:\n\`\`\`tsx\n${pageSrc}\n\`\`\`\nReturn ONLY <file path="${pagePath}">...</file>.`,
             });
             const p = parseLlmResponse(raw, parsed!.files);
             return p.files[pagePath] ? ([pagePath, p.files[pagePath]] as const) : null;

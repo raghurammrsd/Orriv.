@@ -1,7 +1,99 @@
 import { transform } from "sucrase";
 import { KIT_PATHS } from "./prompts";
-import { enforceThemeContrast } from "./colorMath";
-import type { GeneratedFiles } from "./types";
+import { enforceThemeContrast, getRelativeLuminance, parseColorToRgba } from "./colorMath";
+import type { GeneratedFiles, ThemeConfig } from "./types";
+
+export function extractThemeFromDesignMd(
+  markdown: string,
+  label = "DESIGN.md"
+): ThemeConfig | null {
+  if (!markdown || !markdown.trim()) return null;
+  const pickHexNear = (patterns: RegExp[]): string | undefined => {
+    for (const re of patterns) {
+      const m = markdown.match(re);
+      if (m?.[1] && /^#[0-9a-fA-F]{6}$/.test(m[1])) return m[1];
+    }
+    return undefined;
+  };
+
+  const allHexes = Array.from(new Set(markdown.match(/#[0-9a-fA-F]{6}\b/g) || []));
+  if (allHexes.length === 0) return null;
+
+  const bg =
+    pickHexNear([
+      /(?:canvas|background|--bg|`bg`)[^\n#]{0,40}(#[0-9a-fA-F]{6})\b/i,
+      /\*\*Background\*\*[^\n#]{0,40}(#[0-9a-fA-F]{6})\b/i,
+    ]) || allHexes[0];
+
+  const parsedBg = parseColorToRgba(bg);
+  const isDark = parsedBg ? getRelativeLuminance(parsedBg) < 0.45 : false;
+
+  const surface =
+    pickHexNear([/(?:surface|card|--surface)[^\n#]{0,40}(#[0-9a-fA-F]{6})\b/i]) ||
+    (isDark ? "#14161B" : "#F5F5F7");
+
+  const primary =
+    pickHexNear([
+      /(?:primary\s*(?:accent|color|cta)?|--primary|`primary`)[^\n#]{0,40}(#[0-9a-fA-F]{6})\b/i,
+      /(?:brand|signature|cta)[^\n#]{0,40}(#[0-9a-fA-F]{6})\b/i,
+    ]) ||
+    allHexes.find((h) => h.toLowerCase() !== bg.toLowerCase() && h.toLowerCase() !== surface.toLowerCase()) ||
+    bg;
+
+  const accent =
+    pickHexNear([/(?:secondary\s*accent|accent|--accent|`accent`)[^\n#]{0,40}(#[0-9a-fA-F]{6})\b/i]) ||
+    primary;
+
+  const text =
+    pickHexNear([/(?:primary\s*text|foreground|--text|`text`|ink)[^\n#]{0,40}(#[0-9a-fA-F]{6})\b/i]) ||
+    (isDark ? "#F8FAFC" : "#111827");
+
+  const muted =
+    pickHexNear([/(?:muted|secondary\s*text|--muted|`muted`)[^\n#]{0,40}(#[0-9a-fA-F]{6})\b/i]) ||
+    (isDark ? "#94A3B8" : "#64748B");
+
+  const border =
+    pickHexNear([/(?:border|divider|hairline|--border|`border`)[^\n#]{0,40}(#[0-9a-fA-F]{6})\b/i]) ||
+    (isDark ? "#262830" : "#E5E7EB");
+
+  const primaryFg =
+    pickHexNear([/(?:primaryFg|primary-fg|foreground\s*`?#|button\s*text)[^\n#]{0,30}(#[0-9a-fA-F]{6})\b/i]) ||
+    "#FFFFFF";
+
+  const tokens = enforceThemeContrast({
+    primary,
+    primaryFg,
+    primaryHover: primary,
+    secondary: surface,
+    secondaryFg: text,
+    accent,
+    accentFg: primaryFg,
+    bg,
+    surface,
+    elevatedSurface: surface,
+    text,
+    muted,
+    border,
+    inputBg: isDark ? "#1B1E26" : "#FFFFFF",
+    focusRing: primary,
+    success: "#10B981",
+    warning: "#F59E0B",
+    danger: "#EF4444",
+    info: primary,
+    gradientFrom: primary,
+    gradientTo: accent,
+    shadowColor: isDark ? "rgba(0,0,0,0.45)" : "rgba(15,23,42,0.08)",
+    overlayColor: isDark ? "rgba(0,0,0,0.72)" : "rgba(15,23,42,0.45)",
+  });
+
+  return {
+    id: `designmd-${Date.now()}`,
+    name: `${label} (DESIGN.md)`,
+    mode: isDark ? "dark" : "light",
+    isAuto: false,
+    tokens,
+  };
+}
 
 export function synthesizeThemePatchFromPlan(
   plan: string

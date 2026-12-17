@@ -112,6 +112,7 @@ import {
 import { loadGistSnapshot } from "@/lib/cloudSync";
 import { DEFAULT_AUTO_THEME } from "@/lib/palettes";
 import { DESIGN_MD_PRESETS } from "@/design-intelligence/knowledge/designMdPresets";
+import { extractThemeFromDesignMd } from "@/lib/compileCheck";
 import {
   getRememberKeysPref,
   loadKeysFromVault,
@@ -367,10 +368,16 @@ export default function StudioPage() {
     setSelectedDesignMdId(id);
     setSelectedDesignMdLabel(label);
     setShowDesignMdModal(false);
+    const extractedTheme = markdown ? extractThemeFromDesignMd(markdown, label) : null;
+    if (extractedTheme) {
+      setThemeConfig(extractedTheme);
+    } else if (id === "auto") {
+      setThemeConfig(DEFAULT_AUTO_THEME);
+    }
     if (markdown && currentFiles && !isGenerating) {
       void sendPrompt(
         `Completely redesign the layout, visual architecture, typography, and component styling to match the "${label}" DESIGN.md specification—updating /DESIGN.md, <theme> color tokens, font families & tracking, hero composition, navbar (single-line whitespace-nowrap links), border radius, card/button styling, and section spacing while preserving the brand's pages and interactive features.`,
-        undefined,
+        extractedTheme || undefined,
         undefined,
         undefined,
         undefined,

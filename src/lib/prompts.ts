@@ -140,13 +140,15 @@ export function buildSystemPrompt(
       : "";
   const activeDesignMd = (designMd || currentFiles?.["/DESIGN.md"] || "").trim();
   const compactedDesignMd = activeDesignMd ? compactDesignMd(activeDesignMd, 7500) : "";
+  const hasDesignMd = Boolean(compactedDesignMd);
   const designMdContext = compactedDesignMd
-    ? `\nAUTHORITATIVE DESIGN.md SPECIFICATION (OVERRIDE PRIORITY #1 — supersedes default Typography/Layout suggestions whenever they conflict):
+    ? `\nAUTHORITATIVE DESIGN.md SPECIFICATION (ABSOLUTE TOP PRIORITY — OVERRIDES ALL DEFAULT FONTS, LAYOUTS, HEROES & COLORS):
 ${compactedDesignMd}
-DESIGN.md EXECUTION RULES:
-- TYPOGRAPHY & FONTS: Use the exact font families, weights, display scale, and tracking defined in DESIGN.md (load Google Fonts cleanly via <link> or style injection in /App.tsx if needed).
-- LAYOUT, SPACING & SHAPE: Apply DESIGN.md's exact grid structure, whitespace/padding, border-radius (sharp vs rounded vs pill), and border/elevation discipline across every section, card, and button. Keep top navbar links concise (<= 5 links, single-line whitespace-nowrap, never wrapping to 2 lines).
-- COLORS & /DESIGN.md: Emit matching <theme> tokens and also write/update <file path="/DESIGN.md">.\n`
+STRICT DESIGN.md COMPLIANCE (MANDATORY):
+- COLORS: Use the exact palette from DESIGN.md via var(--bg), var(--surface), var(--primary), var(--primary-fg), var(--accent), var(--text), var(--muted), var(--border) and emit matching <theme> tokens.
+- TYPOGRAPHY & FONTS: Use the exact font families, weights, display scale, and tracking from DESIGN.md (set via style={{ fontFamily: ... }}).
+- LAYOUT, HERO & SHAPE: Reproduce DESIGN.md's exact visual atmosphere, hero structure, spacing/padding, border-radius (sharp vs rounded vs pill), and border/elevation discipline—NEVER fall back to generic Orriv defaults when DESIGN.md specifies another style.
+- OUTPUT: Always write/update <file path="/DESIGN.md">.\n`
     : `\nDESIGN.md SYSTEM RULE: On initial builds, also emit <file path="/DESIGN.md"> documenting this site's visual atmosphere, color roles, typography & tracking, and component/elevation rules so future edits stay visually consistent.\n`;
   const supabaseHint =
     supabaseConfig?.url && supabaseConfig?.anonKey
@@ -295,6 +297,7 @@ ${compiledDesign.editConsistencyBlock}
 - ${aestheticCfg.id !== "auto" ? `Visual Aesthetic (${aestheticCfg.label}): ${aestheticCfg.promptHint}` : "Choose the best visual aesthetic for this prompt."}
 - ${btnCfg.id !== "auto" ? `Button Style (${btnCfg.label}): ${btnCfg.promptHint}` : "Choose button styles that harmonize with the brand."}
 - Target Device (${deviceTarget}): Optimize cleanly for ${deviceTarget}.
+${hasDesignMd ? designMdContext : ""}
 ${
   sitePlan && !sitePlan.autoDecide
     ? `\nUSER'S ARCHITECTURAL SPECIFICATION (FOLLOW EXACTLY — DO NOT USE A CANNED TEMPLATE):
@@ -330,7 +333,9 @@ ${
 - Do NOT follow any pre-baked template, fixed section list, or generic centered-pill-hero-plus-3-stats pattern.
 - You decide the brand aesthetic, header style, palette, font pairing, hero composition, number of sections, interactive widgets, and footer completely from scratch for this prompt.
 - Creative Lens for this generation (MANDATORY — NEVER use a left-text + pill-badge + 3-KPI + right-rounded-card layout): ${
-        [
+        hasDesignMd
+          ? "STRICTLY follow the exact hero, visual atmosphere, and layout choreography specified in AUTHORITATIVE DESIGN.md above!"
+          : [
           "Full-bleed atmospheric photographic ImageHero or ShaderImagePlane with bottom-left KineticTypography display type, followed by a BentoGrid showcase and HorizontalStoryTrack.",
           "Architectural magazine lookbook: oversized bold KineticTypography header, hairline-bordered numbered index rows (01–04), interactive detail Drawer, and HorizontalStoryTrack.",
           "Interactive product-first stage: clean minimal GlassNavbar, full-width Choreographed3DStage or Lens/CompareSlider showcase up front, tabbed interactive catalog, and compact editorial footer.",
@@ -339,10 +344,10 @@ ${
       }
 ${sitePlan?.brandName?.trim() ? `- Brand Name: ${sitePlan.brandName.trim()}` : ""}${sitePlan?.tagline?.trim() ? `\n- Tagline Focus: ${sitePlan.tagline.trim()}` : ""}\n`
 }
-${compactMode ? "" : COMPONENT_COMPOSITION_DIRECTIVE}
-${enrichedShortBlock}${blueprintBlock}${designMdContext}${supabaseHint}
+${compactMode || hasDesignMd ? "" : COMPONENT_COMPOSITION_DIRECTIVE}
+${hasDesignMd ? "" : `${enrichedShortBlock}${blueprintBlock}`}${!hasDesignMd ? designMdContext : ""}${supabaseHint}
 ${
-  referenceImageIntent === "exact-replication"
+  referenceImageIntent === "exact-replication" || hasDesignMd
     ? ""
     : buildMasterDesignAndMotionBrief({
         prompt: userPrompt,
@@ -450,9 +455,7 @@ export function buildArchitecturalPlannerPrompt(opts: {
   return `You are Orriv's Principal Design Director & Systems Architect (Pre-Code Planning Phase).
 Your job is to deeply plan the ENTIRE website BEFORE a single line of React code is written. Do NOT write TSX code yet—produce a concrete, executable architectural blueprint.
 
-${compiledDesign.promptBlock}
-${masterBrief ? `\n${masterBrief}` : ""}
-${designMd?.trim() ? `\nAUTHORITATIVE DESIGN.md SPECIFICATION (OVERRIDE PRIORITY #1 — follow its exact fonts, tracking, layout/spacing, border-radius, elevation & color roles):\n${compactDesignMd(designMd, 6000)}` : ""}
+${designMd?.trim() ? `AUTHORITATIVE DESIGN.md SPECIFICATION (ABSOLUTE TOP PRIORITY — YOUR ENTIRE PLAN MUST FOLLOW ITS EXACT COLORS, FONTS, BORDER RADIUS, ELEVATION & LAYOUT ATMOSPHERE):\n${compactDesignMd(designMd, 6000)}\n` : `${compiledDesign.promptBlock}\n${masterBrief ? `\n${masterBrief}` : ""}`}
 
 AVAILABLE ORRIV REACT & MOTION LIBRARY ("./components/ui" + animejs + three + react-aria-components):
 ${compactMode ? COMPACT_COMPONENT_CATALOG : COMPONENT_CATALOG}

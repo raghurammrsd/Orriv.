@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parseLlmResponse } from "@/lib/prompts";
-import { findFirstCompileError, synthesizeThemePatchFromPlan } from "@/lib/compileCheck";
+import { findFirstCompileError, synthesizeThemePatchFromPlan, extractThemeFromDesignMd } from "@/lib/compileCheck";
 import { UI_KIT_FILES } from "@/lib/uiKit";
 import { enforceThemeContrast, getContrastRatio, invertThemeMode } from "@/lib/colorMath";
 import { buildDeployFileMap, buildNextJsFileMap } from "@/lib/exportBuilder";
@@ -110,5 +110,15 @@ export default function App() { return <div>Hello</div>; }
     expect(nextMap["src/app/api/health/route.ts"]).toContain("NextResponse.json");
     expect(nextMap["src/app/api/submit/route.ts"]).toContain("NEXT_PUBLIC_SUPABASE_URL");
     expect(nextMap["src/App.tsx"]).toContain('"use client"');
+  });
+
+  it("extractThemeFromDesignMd parses exact palette & mode from DESIGN.md markdown", () => {
+    const md = `# DESIGN.md — Linear Precision\n- Canvas (\`--bg\`): \`#08090A\`\n- Surface (\`--surface\`): \`#111214\`\n- Primary (\`--primary\`): \`#5E6AD2\`\n- Text (\`--text\`): \`#F7F8F8\``;
+    const theme = extractThemeFromDesignMd(md, "Linear Precision");
+    expect(theme).not.toBeNull();
+    expect(theme?.mode).toBe("dark");
+    expect(theme?.isAuto).toBe(false);
+    expect(theme?.tokens.bg).toBe("#08090A");
+    expect(theme?.tokens.primary).toBe("#5E6AD2");
   });
 });
