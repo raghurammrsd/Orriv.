@@ -906,6 +906,7 @@ function buildPreviewDocument(
 
     try {
       loadModule("/index.tsx");
+      window.__OPENBOLT_MOUNTED__ = true;
       setTimeout(function() {
         try {
           var docEl = document.documentElement;
@@ -931,12 +932,11 @@ function buildPreviewDocument(
               textLength: textLen
             }
           }, "*");
-          if (textLen === 0 && imgs.length === 0) {
+          if (textLen === 0) {
             setTimeout(function() {
               var retryLen = (document.body.innerText || "").trim().length;
-              var retryImgs = document.querySelectorAll("img, svg, canvas").length;
-              if (retryLen === 0 && retryImgs === 0) {
-                window.__OPENBOLT_REPORT_ERROR("Preview rendered a blank screen (no visible text or media). Ensure /App.tsx renders a default route/HomePage even when window.location.hash is empty.");
+              if (retryLen === 0) {
+                window.__OPENBOLT_REPORT_ERROR("Preview rendered a blank screen (0 visible text). Check /App.tsx default export, activePage initial route, or runtime imports.");
               }
             }, 900);
           }
@@ -945,6 +945,15 @@ function buildPreviewDocument(
     } catch (err) {
       window.__OPENBOLT_REPORT_ERROR(err && err.message ? err.message : String(err));
     }
+  </script>
+  <script>
+    setTimeout(function() {
+      var rootEl = document.getElementById("root");
+      if (!window.__OPENBOLT_MOUNTED__ && rootEl && !rootEl.innerHTML.trim()) {
+        var msg = "Preview module loader timed out or failed to import React/Lucide from esm.sh. Check network connection or click Reload Preview.";
+        if (window.__OPENBOLT_REPORT_ERROR) window.__OPENBOLT_REPORT_ERROR(msg);
+      }
+    }, 5000);
   </script>
 </body>
 </html>`;
