@@ -97,7 +97,8 @@ export function buildSystemPrompt(
   clonedSiteContext?: ClonedSiteContext | null,
   architecturalPlan?: string | null,
   conversationHistory?: { role: "user" | "assistant"; content: string }[],
-  designMd?: string | null
+  designMd?: string | null,
+  supabaseConfig?: { url: string; anonKey: string } | null
 ): string {
   const isEdit = currentFiles && Object.keys(currentFiles).length > 0;
   const wantsFullRedesign =
@@ -147,6 +148,13 @@ DESIGN.md EXECUTION RULES:
 - LAYOUT, SPACING & SHAPE: Apply DESIGN.md's exact grid structure, whitespace/padding, border-radius (sharp vs rounded vs pill), and border/elevation discipline across every section, card, and button. Keep top navbar links concise (<= 5 links, single-line whitespace-nowrap, never wrapping to 2 lines).
 - COLORS & /DESIGN.md: Emit matching <theme> tokens and also write/update <file path="/DESIGN.md">.\n`
     : `\nDESIGN.md SYSTEM RULE: On initial builds, also emit <file path="/DESIGN.md"> documenting this site's visual atmosphere, color roles, typography & tracking, and component/elevation rules so future edits stay visually consistent.\n`;
+  const supabaseHint =
+    supabaseConfig?.url && supabaseConfig?.anonKey
+      ? `\nSUPABASE BYOK BACKEND ENABLED (REAL POSTGRES & AUTH):
+- "/supabaseClient.ts" is ALREADY injected with \`supabaseUrl\`, \`supabaseAnonKey\`, \`supabaseRequest(table, opts)\`, \`supabaseAuth\`.
+- For ANY forms, bookings, orders, comments, or login/signup in this app, import from "./supabaseClient" (or "../supabaseClient") to persist real rows & auth sessions in Supabase Postgres instead of localStorage-only demos.
+- Also emit <file path="/supabase/schema.sql"> with clean \`CREATE TABLE IF NOT EXISTS ...\` and RLS policies matching your app's tables.\n`
+      : "";
   const blueprintBlock = isEdit
     ? compiledDesign.editConsistencyBlock
     : compactMode
@@ -332,7 +340,7 @@ ${
 ${sitePlan?.brandName?.trim() ? `- Brand Name: ${sitePlan.brandName.trim()}` : ""}${sitePlan?.tagline?.trim() ? `\n- Tagline Focus: ${sitePlan.tagline.trim()}` : ""}\n`
 }
 ${compactMode ? "" : COMPONENT_COMPOSITION_DIRECTIVE}
-${enrichedShortBlock}${blueprintBlock}${designMdContext}
+${enrichedShortBlock}${blueprintBlock}${designMdContext}${supabaseHint}
 ${
   referenceImageIntent === "exact-replication"
     ? ""

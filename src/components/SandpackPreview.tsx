@@ -118,12 +118,14 @@ interface Props {
   uploadedMedia?: UploadedMediaAsset[];
   isAutoRetrying?: boolean;
   visualEditMode?: boolean;
+  supabaseConfig?: { url: string; anonKey: string } | null;
   onErrorChange?: (error: string | null) => void;
   onDomAudit?: (audit: LiveDomAudit) => void;
   onBrowserTestReport?: (report: BrowserTestReport) => void;
   onSelectVisualElement?: (el: VisualElementInfo) => void;
   onSectionsChange?: (sections: PageSectionInfo[]) => void;
   onElementDragged?: (obId: string, tx: number, ty: number) => void;
+  onInlineTextEdited?: (obId: string, text: string, originalText: string) => void;
   onRegisterVisualBridge?: (postMsg: (msg: unknown) => void) => void;
 }
 
@@ -421,6 +423,37 @@ function buildPreviewDocument(
           src: el.tagName.toLowerCase() === "img" ? el.getAttribute("src") || "" : undefined
         }
       }, "*");
+    }, true);
+
+    document.addEventListener("dblclick", function(ev) {
+      if (!window.__OB_VISUAL_MODE__) return;
+      var el = ev.target;
+      if (!el || el === document.body || el === document.documentElement || el.tagName.toLowerCase() === "img") return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!el.getAttribute("data-ob-id")) {
+        el.setAttribute("data-ob-id", "ob-" + (obIdCounter++));
+      }
+      if (!el.getAttribute("data-ob-orig-text")) {
+        el.setAttribute("data-ob-orig-text", (el.textContent || "").trim());
+      }
+      var id = el.getAttribute("data-ob-id");
+      var origText = el.getAttribute("data-ob-orig-text") || "";
+      el.setAttribute("contenteditable", "true");
+      el.style.outline = "2px solid #2563eb";
+      el.focus();
+      var onBlur = function() {
+        el.removeAttribute("contenteditable");
+        el.style.outline = "";
+        el.removeEventListener("blur", onBlur);
+        window.parent.postMessage({
+          type: "OPENBOLT_INLINE_TEXT_EDITED",
+          obId: id,
+          text: (el.textContent || "").trim(),
+          originalText: origText
+        }, "*");
+      };
+      el.addEventListener("blur", onBlur);
     }, true);
 
     window.addEventListener("message", function(ev) {
@@ -903,12 +936,14 @@ export default function LiveAppPreview({
   uploadedMedia = [],
   isAutoRetrying = false,
   visualEditMode = false,
+  supabaseConfig = null,
   onErrorChange,
   onDomAudit,
   onBrowserTestReport,
   onSelectVisualElement,
   onSectionsChange,
   onElementDragged,
+  onInlineTextEdited,
   onRegisterVisualBridge,
 }: Props) {
   const iframeRef = React.useRef<HTMLIFrameElement | null>(null);
@@ -956,10 +991,57 @@ ${
       .map((m) => `  ${JSON.stringify(m.key)}: ${JSON.stringify(m.dataUrl)},`)
       .join("\n")}\n};\n`;
 
+    const supabaseFileContent = `// Zero-dependency Supabase BYOK client (REST + Auth)
+export const supabaseUrl = ${JSON.stringify(supabaseConfig?.url || "")};
+export const supabaseAnonKey = ${JSON.stringify(supabaseConfig?.anonKey || "")};
+export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+
+export async function supabaseRequest<T = unknown>(
+  table: string,
+  opts: { method?: "GET" | "POST" | "PATCH" | "DELETE"; query?: string; body?: unknown; token?: string } = {}
+): Promise<T[]> {
+  if (!isSupabaseConfigured) return [];
+  const res = await fetch(\`\${supabaseUrl.replace(/\\/$/, "")}/rest/v1/\${table}\${opts.query ? \`?\${opts.query}\` : ""}\`, {
+    method: opts.method || "GET",
+    headers: {
+      apikey: supabaseAnonKey,
+      Authorization: \`Bearer \${opts.token || supabaseAnonKey}\`,
+      "Content-Type": "application/json",
+      Prefer: "return=representation",
+    },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  if (!res.ok) throw new Error(\`Supabase HTTP \${res.status}\`);
+  return (await res.json().catch(() => [])) as T[];
+}
+
+export const supabaseAuth = {
+  async signUp(email: string, password: string) {
+    if (!isSupabaseConfigured) throw new Error("Supabase not configured");
+    const res = await fetch(\`\${supabaseUrl.replace(/\\/$/, "")}/auth/v1/signup\`, {
+      method: "POST",
+      headers: { apikey: supabaseAnonKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+    return res.json();
+  },
+  async signIn(email: string, password: string) {
+    if (!isSupabaseConfigured) throw new Error("Supabase not configured");
+    const res = await fetch(\`\${supabaseUrl.replace(/\\/$/, "")}/auth/v1/token?grant_type=password\`, {
+      method: "POST",
+      headers: { apikey: supabaseAnonKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+    return res.json();
+  },
+};
+`;
+
     const next: Record<string, string> = {
       "/index.tsx": SAFE_INDEX_TSX,
       "/theme.css": themeCss,
       "/assets.ts": assetsFileContent,
+      "/supabaseClient.ts": supabaseFileContent,
       ...UI_KIT_FILES,
     };
     for (const [path, content] of Object.entries(files)) {
@@ -973,7 +1055,7 @@ ${
     }
     return next;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [files, uploadedMedia]);
+  }, [files, uploadedMedia, supabaseConfig?.url, supabaseConfig?.anonKey]);
 
   const { html: previewHtml, compileError } = useMemo(
     () => buildPreviewDocument(normalizedFiles, themeCss),
@@ -1049,6 +1131,12 @@ ${
           String(ev.data.obId),
           Number(ev.data.translateX || 0),
           Number(ev.data.translateY || 0)
+        );
+      } else if (ev.data?.type === "OPENBOLT_INLINE_TEXT_EDITED" && ev.data?.obId) {
+        onInlineTextEdited?.(
+          String(ev.data.obId),
+          String(ev.data.text || ""),
+          String(ev.data.originalText || "")
         );
       }
     };

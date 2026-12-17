@@ -39,6 +39,7 @@ import {
   Play,
   FileText,
   LayoutGrid,
+  Rocket,
 } from "lucide-react";
 import LiveAppPreview, {
   DEFAULT_CREATIVE_FX,
@@ -51,6 +52,7 @@ import QualityInspector from "@/components/QualityInspector";
 import VisualEditorPanel from "@/components/VisualEditorPanel";
 import StudioSuiteModal, { type SuiteTab } from "@/components/StudioSuiteModal";
 import SectionLibraryModal from "@/components/SectionLibraryModal";
+import PublishModal from "@/components/PublishModal";
 import {
   buildSitemapXml,
   buildStructuredDataJson,
@@ -333,6 +335,7 @@ export default function StudioPage() {
   const [showColorModal, setShowColorModal] = useState(false);
   const [showDesignMdModal, setShowDesignMdModal] = useState(false);
   const [showSectionLibrary, setShowSectionLibrary] = useState(false);
+  const [showPublishModal, setShowPublishModal] = useState(false);
   const [selectedDesignMdId, setSelectedDesignMdId] = useState<string>("auto");
   const [selectedDesignMdLabel, setSelectedDesignMdLabel] = useState<string>("Auto");
   const [customDesignMd, setCustomDesignMd] = useState<string>("");
@@ -1282,6 +1285,14 @@ export default function StudioPage() {
               })),
               unsplashKey: (keys as Record<string, string | undefined>).unsplash || undefined,
               pexelsKey: (keys as Record<string, string | undefined>).pexels || undefined,
+              supabaseConfig:
+                (keys as Record<string, string | undefined>).supabaseUrl?.trim() &&
+                (keys as Record<string, string | undefined>).supabaseAnonKey?.trim()
+                  ? {
+                      url: (keys as Record<string, string | undefined>).supabaseUrl!.trim(),
+                      anonKey: (keys as Record<string, string | undefined>).supabaseAnonKey!.trim(),
+                    }
+                  : null,
               signal: abortController.signal,
               designMd: designMdOverride || activeDesignMdText || undefined,
               onStatus: (msg) => {
@@ -1419,6 +1430,14 @@ export default function StudioPage() {
             })),
             unsplashKey: (keys as Record<string, string | undefined>).unsplash || undefined,
             pexelsKey: (keys as Record<string, string | undefined>).pexels || undefined,
+            supabaseConfig:
+              (keys as Record<string, string | undefined>).supabaseUrl?.trim() &&
+              (keys as Record<string, string | undefined>).supabaseAnonKey?.trim()
+                ? {
+                    url: (keys as Record<string, string | undefined>).supabaseUrl!.trim(),
+                    anonKey: (keys as Record<string, string | undefined>).supabaseAnonKey!.trim(),
+                  }
+                : null,
           }),
         });
         if (!res.ok) {
@@ -2704,12 +2723,21 @@ export default function StudioPage() {
             </button>
 
             {currentFiles && (
-              <button
-                onClick={handleExportZip}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-3.5 py-1.5 rounded-lg transition shadow-xs cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" /> Export
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowPublishModal(true)}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg transition shadow-xs cursor-pointer"
+                >
+                  <Rocket className="w-3.5 h-3.5" /> Publish
+                </button>
+                <button
+                  onClick={handleExportZip}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-3.5 py-1.5 rounded-lg transition shadow-xs cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" /> Export
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -3228,7 +3256,7 @@ export default function StudioPage() {
                   <div
                     className={`max-w-[92%] text-xs leading-relaxed transition-all duration-300 ${
                       msg.role === "user"
-                        ? "rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-600 text-white px-3.5 py-2.5 shadow-md shadow-indigo-500/20 overflow-hidden break-words"
+                        ? "rounded-2xl bg-slate-900 text-white px-3.5 py-2.5 shadow-xs overflow-hidden break-words"
                         : "w-full space-y-2 text-slate-800"
                     }`}
                   >
@@ -4073,9 +4101,9 @@ export default function StudioPage() {
               : "lg:col-span-8 flex flex-col gap-2.5 lg:h-full min-h-0 lg:overflow-hidden"
           }
         >
-          {/* Workbench Toolbar (compact single-row fit) */}
-          <div className="shrink-0 flex flex-wrap items-center justify-between gap-1 bg-white border border-slate-200 rounded-xl px-2 py-1.5 shadow-xs">
-            <div className="flex flex-wrap items-center gap-1">
+          {/* Workbench Toolbar (single-row fit) */}
+          <div className="shrink-0 flex items-center justify-between gap-1.5 bg-white border border-slate-200 rounded-xl px-2 py-1.5 shadow-xs overflow-x-auto whitespace-nowrap">
+            <div className="flex items-center gap-1 shrink-0">
               {currentFiles && (
                 <div className="flex items-center gap-0.5 bg-slate-100 p-0.5 rounded-lg">
                   <button
@@ -4494,6 +4522,15 @@ export default function StudioPage() {
                   uploadedMedia={uploadedMedia}
                   isAutoRetrying={isAutoRetrying || (Boolean(sandboxError) && autoFixAttemptsRef.current < 3)}
                   visualEditMode={visualEditMode && viewMode === "preview"}
+                  supabaseConfig={
+                    (keys as Record<string, string | undefined>).supabaseUrl?.trim() &&
+                    (keys as Record<string, string | undefined>).supabaseAnonKey?.trim()
+                      ? {
+                          url: (keys as Record<string, string | undefined>).supabaseUrl!.trim(),
+                          anonKey: (keys as Record<string, string | undefined>).supabaseAnonKey!.trim(),
+                        }
+                      : null
+                  }
                   onErrorChange={(err) => {
                     if (err === "Script error." || err === "Unknown script error") {
                       setSandboxError(null);
@@ -4509,6 +4546,20 @@ export default function StudioPage() {
                   onSelectVisualElement={setSelectedVisualElement}
                   onSectionsChange={setPageSections}
                   onElementDragged={handleElementDragged}
+                  onInlineTextEdited={(obId, text, originalText) => {
+                    setVisualPatches((prev) => ({
+                      ...prev,
+                      [obId]: {
+                        ...prev[obId],
+                        obId,
+                        text,
+                        originalText: prev[obId]?.originalText || originalText,
+                      },
+                    }));
+                    setSelectedVisualElement((prev) =>
+                      prev && prev.obId === obId ? { ...prev, text } : prev
+                    );
+                  }}
                   onRegisterVisualBridge={(fn) => {
                     visualBridgeRef.current = fn;
                   }}
@@ -4655,13 +4706,49 @@ export default function StudioPage() {
                   })()}
                 </div>
               ) : (
-                <div className="relative z-10 max-w-md w-full space-y-2 text-center">
-                  <h2 className="text-xl font-semibold tracking-tight text-slate-900">
-                    Ready to Design &amp; Build
-                  </h2>
-                  <p className="text-xs text-slate-500 leading-relaxed max-w-sm mx-auto">
-                    Describe your website on the left or complete your brief to launch a live, interactive preview.
-                  </p>
+                <div className="relative z-10 max-w-xl w-full space-y-5 text-center">
+                  <div className="space-y-1.5">
+                    <h2 className="text-xl font-semibold tracking-tight text-slate-900">
+                      Ready to Design &amp; Build
+                    </h2>
+                    <p className="text-xs text-slate-500 leading-relaxed max-w-md mx-auto">
+                      Describe your website on the left, pick a starter concept below, or choose a brand system from DESIGN.md.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left">
+                    {[
+                      {
+                        title: "Artisan Sourdough Bakery",
+                        tag: "Editorial · Warm Ivory",
+                        prompt: "Build an artisan sourdough bakery website with daily bake menu, fermentation craft story, and pre-order drawer.",
+                      },
+                      {
+                        title: "Flagship Electric Sports Car",
+                        tag: "Automotive · Telemetry HUD",
+                        prompt: "Build a luxury electric sports car website with performance telemetry, aerodynamic compare slider, and test drive booking.",
+                      },
+                      {
+                        title: "Architectural Furniture House",
+                        tag: "Bento · Multi-Page",
+                        prompt: "Build an architectural furniture design house website with catalog filters, materials library, and showroom appointments.",
+                      },
+                      {
+                        title: "SaaS Revenue Analytics",
+                        tag: "Dashboard · Live Data",
+                        prompt: "Build a modern SaaS analytics platform with interactive KPI rings, bento features, pricing tiers, and customer table.",
+                      },
+                    ].map((starter) => (
+                      <button
+                        key={starter.title}
+                        type="button"
+                        onClick={() => void sendPrompt(starter.prompt)}
+                        className="p-3.5 rounded-xl border border-slate-200/90 bg-white/90 hover:bg-slate-50 hover:border-indigo-300 transition text-left cursor-pointer space-y-1 shadow-2xs"
+                      >
+                        <div className="text-xs font-semibold text-slate-900">{starter.title}</div>
+                        <div className="text-[10.5px] font-medium text-indigo-600">{starter.tag}</div>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
@@ -4690,6 +4777,25 @@ export default function StudioPage() {
               dataUrl: url,
             },
           ]);
+        }}
+      />
+
+      <PublishModal
+        open={showPublishModal}
+        onClose={() => setShowPublishModal(false)}
+        projectName={projectName || "orriv-site"}
+        files={currentFiles}
+        themeConfig={themeConfig}
+        vercelToken={(keys as Record<string, string | undefined>).vercel || ""}
+        githubToken={(keys as Record<string, string | undefined>).github || ""}
+        onSaveTokens={({ vercel, github }) => {
+          const next = {
+            ...keys,
+            ...(vercel !== undefined ? { vercel } : {}),
+            ...(github !== undefined ? { github } : {}),
+          };
+          setKeys(next);
+          void saveKeysToVault(next, rememberKeysEncrypted);
         }}
       />
 
@@ -5197,6 +5303,35 @@ export default function StudioPage() {
                       void saveKeysToVault(next, rememberKeysEncrypted);
                     }}
                     placeholder="Pexels API Key"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-700"
+                  />
+                </div>
+              </div>
+              <div className="pt-1 space-y-1.5">
+                <div className="text-xs font-semibold text-slate-700">
+                  Supabase BYOK Backend (Real Auth &amp; Postgres) · Optional
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={(keys as Record<string, string | undefined>).supabaseUrl || ""}
+                    onChange={(e) => {
+                      const next = { ...keys, supabaseUrl: e.target.value };
+                      setKeys(next);
+                      void saveKeysToVault(next, rememberKeysEncrypted);
+                    }}
+                    placeholder="https://xyz.supabase.co"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-700"
+                  />
+                  <input
+                    type="password"
+                    value={(keys as Record<string, string | undefined>).supabaseAnonKey || ""}
+                    onChange={(e) => {
+                      const next = { ...keys, supabaseAnonKey: e.target.value };
+                      setKeys(next);
+                      void saveKeysToVault(next, rememberKeysEncrypted);
+                    }}
+                    placeholder="Supabase Anon Key"
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-mono text-slate-700"
                   />
                 </div>

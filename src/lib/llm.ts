@@ -381,6 +381,7 @@ export async function runByokLlm(params: {
   conversationHistory?: { role: "user" | "assistant"; content: string }[];
   onChunk?: (chunk: string) => void;
   designMd?: string | null;
+  supabaseConfig?: { url: string; anonKey: string } | null;
   prompt: string;
   currentFiles: GeneratedFiles | null;
 }): Promise<LlmResponse & { usedProvider?: LlmProvider; usedModel?: string }> {
@@ -438,7 +439,8 @@ export async function runByokLlm(params: {
     params.clonedSiteContext,
     params.architecturalPlan,
     params.conversationHistory,
-    params.designMd
+    params.designMd,
+    params.supabaseConfig
   );
 
   if (!key) {

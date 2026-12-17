@@ -343,6 +343,7 @@ export interface ClientPipelineParams {
   onStreamProgress?: (accumulatedRaw: string) => void;
   signal?: AbortSignal;
   designMd?: string | null;
+  supabaseConfig?: { url: string; anonKey: string } | null;
 }
 
 export async function runClientDirectPipeline(
@@ -502,7 +503,8 @@ export async function runClientDirectPipeline(
     null,
     architecturalPlan || null,
     params.conversationHistory,
-    params.designMd || null
+    params.designMd || null,
+    params.supabaseConfig || null
   );
 
   const isAutoFix = /^Fix ONLY this/i.test(trimmedPrompt);

@@ -29,7 +29,14 @@ export function getRememberKeysPref(): boolean {
   }
 }
 
-export type VaultKeyName = LlmProvider | "unsplash" | "pexels";
+export type VaultKeyName =
+  | LlmProvider
+  | "unsplash"
+  | "pexels"
+  | "supabaseUrl"
+  | "supabaseAnonKey"
+  | "vercel"
+  | "github";
 
 export async function saveKeysToVault(
   keys: Partial<Record<VaultKeyName, string>>,
