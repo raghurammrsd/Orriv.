@@ -698,20 +698,20 @@ export async function runClientDirectPipeline(
     }
   }
 
-  // Two-Pass Secondary Page Depth: enrich any shallow secondary /pages/*.tsx files in parallel
+  // Two-Pass Page Depth: enrich shallow HomePage (< 95 lines) and secondary /pages/*.tsx (< 80 lines) in parallel
   if (isInitial && parsed && !params.signal?.aborted) {
     const shallowPages = Object.entries(parsed.files)
-      .filter(
-        ([p, src]) =>
-          /^\/pages\/.+\.tsx$/i.test(p) &&
-          !/HomePage\.tsx$/i.test(p) &&
-          src.split("\n").length < 45
-      )
-      .slice(0, 3);
+      .filter(([p, src]) => {
+        if (!/^\/pages\/.+\.tsx$/i.test(p)) return false;
+        const lines = src.split("\n").length;
+        return /HomePage\.tsx$/i.test(p) ? lines < 95 : lines < 80;
+      })
+      .slice(0, 4);
     if (shallowPages.length > 0) {
-      params.onStatus(`Enriching ${shallowPages.length} secondary page(s) for flagship depth...`);
+      params.onStatus(`Enriching ${shallowPages.length} page(s) to flagship depth...`);
       const enrichResults = await Promise.all(
         shallowPages.map(async ([pagePath, pageSrc]) => {
+          const isHome = /HomePage\.tsx$/i.test(pagePath);
           try {
             const raw = await callProviderDirect({
               provider,
@@ -719,7 +719,9 @@ export async function runClientDirectPipeline(
               model: usedModel,
               temperature: 0.45,
               signal: params.signal,
-              prompt: `Expand ONLY ${pagePath} into a rich, flagship-depth page (3–5 unique sections with interactive state/filters/cards/forms, Reveal/StaggerGrid scroll motion, and domain-authentic IMAGE_SEARCH("2-3 words") photos). Preserve its exact exported component name, props, and imports from "../components/ui" / "../mockData" / "../types".\n\nCurrent ${pagePath}:\n\`\`\`tsx\n${pageSrc}\n\`\`\`\nReturn ONLY <file path="${pagePath}">...</file>.`,
+              prompt: isHome
+                ? `Expand ONLY ${pagePath} into a complete flagship Home page (6–7 distinct sections: EditorialSplitHero/ShaderImagePlane + Marquee + NumberTicker Metrics + Asymmetric BentoGrid with MagicCard/BorderBeam + CaseStudyShowcase/HorizontalStoryTrack + InteractiveIndexRows + CTA) with generous py-20 sm:py-28 spacing, p-6/gap-6 cards, and curated IMAGE_SEARCH("2-3 words") photos. Preserve its exact exported name, props, and imports from "../components/ui" / "../mockData" / "../types".\n\nCurrent ${pagePath}:\n\`\`\`tsx\n${pageSrc}\n\`\`\`\nReturn ONLY <file path="${pagePath}">...</file>.`
+                : `Expand ONLY ${pagePath} into a rich, flagship-depth page (3–5 unique sections with interactive state/filters/cards/forms, py-20 spacing, p-6/gap-6 cards, Reveal/StaggerGrid scroll motion, and domain-authentic IMAGE_SEARCH("2-3 words") photos). Preserve its exact exported component name, props, and imports from "../components/ui" / "../mockData" / "../types".\n\nCurrent ${pagePath}:\n\`\`\`tsx\n${pageSrc}\n\`\`\`\nReturn ONLY <file path="${pagePath}">...</file>.`,
             });
             const p = parseLlmResponse(raw, parsed!.files);
             return p.files[pagePath] ? ([pagePath, p.files[pagePath]] as const) : null;

@@ -201,19 +201,19 @@ async function applyQualityParityPass(params: {
     // Keep compiled Pass 1 result if Pass 2 fails
   }
 
-  // Two-Pass Secondary Page Depth: enrich up to 3 shallow secondary /pages/*.tsx files in parallel
-  const shallowSecondaryPages = Object.entries(result.files)
-    .filter(
-      ([p, src]) =>
-        /^\/pages\/.+\.tsx$/i.test(p) &&
-        !/HomePage\.tsx$/i.test(p) &&
-        src.split("\n").length < 45
-    )
-    .slice(0, 3);
-  if (shallowSecondaryPages.length > 0) {
-    onStatus?.(`Enriching ${shallowSecondaryPages.length} secondary page(s)...`);
+  // Two-Pass Page Depth: enrich shallow HomePage (< 95 lines) and secondary /pages/*.tsx (< 80 lines) in parallel
+  const shallowPages = Object.entries(result.files)
+    .filter(([p, src]) => {
+      if (!/^\/pages\/.+\.tsx$/i.test(p)) return false;
+      const lines = src.split("\n").length;
+      return /HomePage\.tsx$/i.test(p) ? lines < 95 : lines < 80;
+    })
+    .slice(0, 4);
+  if (shallowPages.length > 0) {
+    onStatus?.(`Enriching ${shallowPages.length} page(s) to flagship depth...`);
     const enriched = await Promise.all(
-      shallowSecondaryPages.map(async ([pagePath, pageSrc]) => {
+      shallowPages.map(async ([pagePath, pageSrc]) => {
+        const isHome = /HomePage\.tsx$/i.test(pagePath);
         try {
           const res = await runByokLlm({
             provider: result.usedProvider || body.provider || "auto",
@@ -225,7 +225,9 @@ async function applyQualityParityPass(params: {
             deviceTarget: body.deviceTarget || "desktop",
             mediaAssets: body.mediaAssets || [],
             themeConfig: body.themeConfig || null,
-            prompt: `Expand ONLY ${pagePath} into a rich, flagship-depth page (3–5 unique sections with interactive state/filters/cards/forms, Reveal/StaggerGrid scroll motion, and domain-authentic IMAGE_SEARCH("2-3 words") photos). Preserve its exact exported component name, props, and imports.\n\nCurrent ${pagePath}:\n\`\`\`tsx\n${pageSrc}\n\`\`\`\nReturn ONLY <file path="${pagePath}">...</file>.`,
+            prompt: isHome
+              ? `Expand ONLY ${pagePath} into a complete flagship Home page (6–7 distinct sections: EditorialSplitHero/ShaderImagePlane + Marquee + NumberTicker Metrics + Asymmetric BentoGrid with MagicCard/BorderBeam + CaseStudyShowcase/HorizontalStoryTrack + InteractiveIndexRows + CTA) with generous py-20 sm:py-28 spacing, p-6/gap-6 cards, and curated IMAGE_SEARCH("2-3 words") photos. Preserve its exact exported name, props, and imports.\n\nCurrent ${pagePath}:\n\`\`\`tsx\n${pageSrc}\n\`\`\`\nReturn ONLY <file path="${pagePath}">...</file>.`
+              : `Expand ONLY ${pagePath} into a rich, flagship-depth page (3–5 unique sections with interactive state/filters/cards/forms, py-20 spacing, p-6/gap-6 cards, Reveal/StaggerGrid scroll motion, and domain-authentic IMAGE_SEARCH("2-3 words") photos). Preserve its exact exported component name, props, and imports.\n\nCurrent ${pagePath}:\n\`\`\`tsx\n${pageSrc}\n\`\`\`\nReturn ONLY <file path="${pagePath}">...</file>.`,
             currentFiles: result.files,
           });
           const healedPage = healGeneratedFiles(res.files);
