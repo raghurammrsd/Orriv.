@@ -963,6 +963,32 @@ export function buildPreviewDocument(
                 window.__OPENBOLT_REPORT_ERROR("Preview rendered a blank screen (0 visible text). Check /App.tsx default export, activePage initial route, or runtime imports.");
               }
             }, 900);
+          } else {
+            setTimeout(function() {
+              try {
+                var rootNode = document.getElementById("root");
+                if (!rootNode) return;
+                var hiddenNodes = rootNode.querySelectorAll("section, main, header, footer, h1, h2, [class*='opacity-0']");
+                for (var i = 0; i < hiddenNodes.length; i++) {
+                  var cs = window.getComputedStyle(hiddenNodes[i]);
+                  if (cs.opacity === "0" || cs.visibility === "hidden") {
+                    hiddenNodes[i].style.opacity = "1";
+                    hiddenNodes[i].style.visibility = "visible";
+                    hiddenNodes[i].style.transform = "none";
+                  }
+                }
+                var allFixed = rootNode.querySelectorAll("div, section");
+                for (var j = 0; j < allFixed.length; j++) {
+                  var fcs = window.getComputedStyle(allFixed[j]);
+                  if (fcs.position === "fixed" && !allFixed[j].getAttribute("role")) {
+                    var r = allFixed[j].getBoundingClientRect();
+                    if (r.width >= window.innerWidth * 0.9 && r.height >= window.innerHeight * 0.9 && parseFloat(fcs.opacity || "1") > 0.5 && !(allFixed[j].innerText || "").trim()) {
+                      allFixed[j].style.display = "none";
+                    }
+                  }
+                }
+              } catch (e) {}
+            }, 900);
           }
         } catch (auditErr) {}
       }, 650);
@@ -1111,6 +1137,13 @@ export const supabaseAuth = {
           /(from\s+["'](?:\.\.?\/)+components\/)ui-(?:core|3d|blocks|data)(["'])/g,
           "$1ui$2"
         );
+    }
+    next["/index.tsx"] = SAFE_INDEX_TSX;
+    for (const [uiPath, uiCode] of Object.entries(UI_KIT_FILES)) {
+      next[uiPath] = uiCode;
+    }
+    if (!next["/App.tsx"] && next["/src/App.tsx"]) {
+      next["/App.tsx"] = next["/src/App.tsx"];
     }
     return next;
     // eslint-disable-next-line react-hooks/exhaustive-deps

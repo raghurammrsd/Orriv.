@@ -125,14 +125,38 @@ export default function App() { return <div>Hello</div>; }
     expect(theme?.tokens.primary).toBe("#5E6AD2");
   });
 
-  it("UI_KIT_FILES compiles cleanly with sucrase and valid JS", () => {
+  it("UI_KIT_FILES compiles and executes cleanly with sucrase and valid JS", () => {
+    const reactMock = new Proxy(
+      {
+        createElement: () => ({}),
+        Fragment: Symbol("Fragment"),
+        forwardRef: (fn: unknown) => fn,
+        createContext: () => ({ Provider: () => null }),
+        useState: (v: unknown) => [v, () => {}],
+        useEffect: () => {},
+        useRef: (v: unknown) => ({ current: v }),
+        useMemo: (fn: () => unknown) => fn(),
+        useCallback: (fn: unknown) => fn,
+        useContext: () => ({}),
+        isValidElement: () => false,
+      },
+      { get: (t, k) => (k in t ? (t as Record<string | symbol, unknown>)[k] : () => null) }
+    );
+    const reqMock = (id: string) => {
+      if (id === "react") return reactMock;
+      if (id === "lucide-react") return new Proxy({}, { get: () => () => null });
+      return {};
+    };
     for (const [filePath, src] of Object.entries(UI_KIT_FILES)) {
       const compiled = transform(src, {
         transforms: ["typescript", "jsx", "imports"],
         jsxRuntime: "classic",
         filePath,
       });
-      expect(() => new Function("require", "module", "exports", "React", compiled.code)).not.toThrow();
+      const fn = new Function("require", "module", "exports", "React", compiled.code);
+      const mod = { exports: {} as Record<string, unknown> };
+      expect(() => fn(reqMock, mod, mod.exports, reactMock)).not.toThrow();
+      expect(Object.keys(mod.exports).length).toBeGreaterThan(10);
     }
   });
 });
