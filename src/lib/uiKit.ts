@@ -1350,6 +1350,7 @@ export function Reveal({
       setShown(true);
       return;
     }
+    const fallbackTimer = setTimeout(() => setShown(true), 450);
     const obs = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) {
@@ -1357,10 +1358,13 @@ export function Reveal({
           obs.disconnect();
         }
       },
-      { threshold: 0.08 }
+      { threshold: 0.02 }
     );
     obs.observe(el);
-    return () => obs.disconnect();
+    return () => {
+      clearTimeout(fallbackTimer);
+      obs.disconnect();
+    };
   }, []);
 
   const hiddenMap = {

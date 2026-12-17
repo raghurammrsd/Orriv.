@@ -916,6 +916,7 @@ function buildPreviewDocument(
             return !(b.textContent || "").trim() && !b.getAttribute("aria-label") && !b.getAttribute("title");
           }).length;
           var headings = document.querySelectorAll("h1, h2, h3").length;
+          var textLen = (document.body.innerText || "").trim().length;
           window.parent.postMessage({
             type: "OPENBOLT_DOM_AUDIT",
             audit: {
@@ -927,9 +928,18 @@ function buildPreviewDocument(
               interactiveControls: btns.length,
               unlabeledIconButtons: unlabeled,
               headingCount: headings,
-              textLength: (document.body.innerText || "").trim().length
+              textLength: textLen
             }
           }, "*");
+          if (textLen === 0 && imgs.length === 0) {
+            setTimeout(function() {
+              var retryLen = (document.body.innerText || "").trim().length;
+              var retryImgs = document.querySelectorAll("img, svg, canvas").length;
+              if (retryLen === 0 && retryImgs === 0) {
+                window.__OPENBOLT_REPORT_ERROR("Preview rendered a blank screen (no visible text or media). Ensure /App.tsx renders a default route/HomePage even when window.location.hash is empty.");
+              }
+            }, 900);
+          }
         } catch (auditErr) {}
       }, 650);
     } catch (err) {
