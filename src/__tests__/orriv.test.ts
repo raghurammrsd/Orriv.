@@ -5,6 +5,7 @@ import { UI_KIT_FILES } from "@/lib/uiKit";
 import { enforceThemeContrast, getContrastRatio, invertThemeMode } from "@/lib/colorMath";
 import { buildDeployFileMap, buildNextJsFileMap } from "@/lib/exportBuilder";
 import { DEFAULT_LIGHT_THEME } from "@/lib/palettes";
+import { transform } from "sucrase";
 
 describe("Orriv Core Regression Suite", () => {
   it("parseLlmResponse parses <summary>, <theme>, and <file> blocks cleanly", () => {
@@ -122,5 +123,16 @@ export default function App() { return <div>Hello</div>; }
     expect(theme?.isAuto).toBe(false);
     expect(theme?.tokens.bg).toBe("#08090A");
     expect(theme?.tokens.primary).toBe("#5E6AD2");
+  });
+
+  it("UI_KIT_FILES compiles cleanly with sucrase and valid JS", () => {
+    for (const [filePath, src] of Object.entries(UI_KIT_FILES)) {
+      const compiled = transform(src, {
+        transforms: ["typescript", "jsx", "imports"],
+        jsxRuntime: "classic",
+        filePath,
+      });
+      expect(() => new Function("require", "module", "exports", "React", compiled.code)).not.toThrow();
+    }
   });
 });

@@ -129,7 +129,7 @@ interface Props {
   onRegisterVisualBridge?: (postMsg: (msg: unknown) => void) => void;
 }
 
-function buildPreviewDocument(
+export function buildPreviewDocument(
   files: Record<string, string>,
   themeCss: string
 ): { html: string; compileError: string | null } {

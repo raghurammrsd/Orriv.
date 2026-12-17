@@ -6664,8 +6664,8 @@ export function InteractiveWorkflowMockup({
 export function LiveApiPlayground({
   endpoint = "/v1/analyze",
   method = "POST",
-  samplePayload = '{\n  "model": "orriv-core",\n  "stream": true\n}',
-  sampleResponse = '{\n  "status": "ok",\n  "latencyMs": 42,\n  "score": 98.4\n}',
+  samplePayload = '{\\n  "model": "orriv-core",\\n  "stream": true\\n}',
+  sampleResponse = '{\\n  "status": "ok",\\n  "latencyMs": 42,\\n  "score": 98.4\\n}',
 }: {
   endpoint?: string;
   method?: string;
