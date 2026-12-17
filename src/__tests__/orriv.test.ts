@@ -63,6 +63,8 @@ export default function App() { return <div>Hello</div>; }
     expect(uiSource).toContain("clipPath");
     expect(uiSource).toContain("InteractiveWorkflowMockup");
     expect(uiSource).toContain("LiveApiPlayground");
+    expect(uiSource).toContain("ProductFinishConfigurator");
+    expect(uiSource).toContain("ReservationSlotPicker");
   });
 
   it("enforceThemeContrast auto-fixes low-contrast text and primaryFg tokens to >= 4.5:1", () => {

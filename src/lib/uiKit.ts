@@ -6695,6 +6695,183 @@ export function LiveApiPlayground({
     </div>
   );
 }
+
+export function ProductFinishConfigurator({
+  title = "Bespoke Edition",
+  basePrice = 2400,
+  finishes = [
+    { name: "Smoked Oak", hex: "#5C4033", delta: 0 },
+    { name: "Raw Travertine", hex: "#E5DEC9", delta: 350 },
+    { name: "Brushed Bronze", hex: "#8C6D46", delta: 550 },
+  ],
+  sizes = ["Standard", "Atelier Large", "Custom Fit"],
+  onConfirm,
+}: {
+  title?: string;
+  basePrice?: number;
+  finishes?: { name: string; hex: string; delta?: number }[];
+  sizes?: string[];
+  onConfirm?: (selection: { finish: string; size: string; total: number }) => void;
+}) {
+  const [finishIdx, setFinishIdx] = useState(0);
+  const [sizeIdx, setSizeIdx] = useState(0);
+  const [confirmed, setConfirmed] = useState(false);
+  const safeFinishes = Array.isArray(finishes) && finishes.length > 0 ? finishes : [{ name: "Signature", hex: "#24231F", delta: 0 }];
+  const safeSizes = Array.isArray(sizes) && sizes.length > 0 ? sizes : ["Standard"];
+  const activeFinish = safeFinishes[Math.min(finishIdx, safeFinishes.length - 1)];
+  const total = basePrice + (activeFinish.delta || 0) + sizeIdx * 200;
+
+  return (
+    <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 space-y-5">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <div className="text-[10px] font-mono uppercase tracking-[0.14em] text-[var(--muted)]">Configurator</div>
+          <h3 className="text-lg font-semibold text-[var(--text)]">{title}</h3>
+        </div>
+        <div className="text-lg font-bold font-mono text-[var(--text)]">
+          {"$" + total.toLocaleString()}
+        </div>
+      </div>
+      <div className="space-y-2">
+        <div className="text-xs font-medium text-[var(--muted)]">
+          Finish: <span className="text-[var(--text)] font-semibold">{activeFinish.name}</span>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {safeFinishes.map((f, i) => (
+            <button
+              key={f.name}
+              type="button"
+              onClick={() => { setFinishIdx(i); setConfirmed(false); }}
+              aria-label={"Select " + f.name}
+              className={cn(
+                "flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs cursor-pointer transition",
+                finishIdx === i
+                  ? "border-[var(--primary)] bg-[var(--bg)] text-[var(--text)] font-semibold"
+                  : "border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)]"
+              )}
+            >
+              <span className="w-3.5 h-3.5 rounded-full border border-black/20" style={{ backgroundColor: f.hex }} />
+              <span>{f.name}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="space-y-2">
+        <div className="text-xs font-medium text-[var(--muted)]">Edition / Size</div>
+        <div className="flex flex-wrap gap-2">
+          {safeSizes.map((s, i) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => { setSizeIdx(i); setConfirmed(false); }}
+              className={cn(
+                "px-3 py-1.5 rounded-lg border text-xs cursor-pointer transition",
+                sizeIdx === i
+                  ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)] font-semibold"
+                  : "border-[var(--border)] bg-[var(--bg)] text-[var(--text)]"
+              )}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={() => {
+          setConfirmed(true);
+          onConfirm?.({ finish: activeFinish.name, size: safeSizes[sizeIdx], total });
+        }}
+        className="w-full py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold cursor-pointer hover:opacity-90 transition"
+      >
+        {confirmed ? ("Reserved · " + activeFinish.name + " (" + safeSizes[sizeIdx] + ")") : "Reserve Configuration"}
+      </button>
+    </div>
+  );
+}
+
+export function ReservationSlotPicker({
+  title = "Private Appointment",
+  slots = ["09:30 AM", "11:30 AM", "02:00 PM", "04:30 PM"],
+  onBook,
+}: {
+  title?: string;
+  slots?: string[];
+  onBook?: (booking: { name: string; date: string; slot: string }) => void;
+}) {
+  const safeSlots = Array.isArray(slots) && slots.length > 0 ? slots : ["10:00 AM", "02:00 PM"];
+  const [slot, setSlot] = useState(safeSlots[0]);
+  const [date, setDate] = useState("Tomorrow");
+  const [name, setName] = useState("");
+  const [booked, setBooked] = useState(false);
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!name.trim()) return;
+        setBooked(true);
+        onBook?.({ name: name.trim(), date, slot });
+      }}
+      className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 space-y-4"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-base font-semibold text-[var(--text)]">{title}</h3>
+        <span className="text-[10px] font-mono text-[var(--muted)]">{date} · {slot}</span>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        {["Today", "Tomorrow", "This Weekend"].map((d) => (
+          <button
+            key={d}
+            type="button"
+            onClick={() => { setDate(d); setBooked(false); }}
+            className={cn(
+              "py-1.5 rounded-lg border text-xs cursor-pointer transition",
+              date === d
+                ? "bg-[var(--primary)] text-[var(--primary-fg)] border-[var(--primary)] font-semibold"
+                : "border-[var(--border)] bg-[var(--bg)] text-[var(--text)]"
+            )}
+          >
+            {d}
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        {safeSlots.map((s) => (
+          <button
+            key={s}
+            type="button"
+            onClick={() => { setSlot(s); setBooked(false); }}
+            className={cn(
+              "py-1.5 rounded-lg border text-[11px] font-mono cursor-pointer transition",
+              slot === s
+                ? "border-[var(--primary)] bg-[var(--bg)] text-[var(--primary)] font-semibold"
+                : "border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)]"
+            )}
+          >
+            {s}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-col sm:flex-row gap-2">
+        <input
+          type="text"
+          value={name}
+          onChange={(e) => { setName(e.target.value); setBooked(false); }}
+          placeholder="Your full name"
+          required
+          className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:outline-none"
+        />
+        <button
+          type="submit"
+          className="px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-fg)] text-xs font-semibold cursor-pointer hover:opacity-90 transition"
+        >
+          {booked ? "Confirmed ✓" : "Book Slot"}
+        </button>
+      </div>
+    </form>
+  );
+}
 `;
 
 const UI_SINGLE_BUNDLE =

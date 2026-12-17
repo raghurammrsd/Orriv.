@@ -275,7 +275,10 @@ function healGeneratedFiles(files: GeneratedFiles): GeneratedFiles {
       if (missingHooks.length > 0 && !/import\s+.*from\s+["']react["']/.test(source)) {
         source = `import React, { ${missingHooks.join(", ")} } from "react";\n${source}`;
       }
-      source = source.replace(/<img\b(?![^>]*\bloading=)/gi, '<img loading="lazy" decoding="async"');
+      source = source
+        .replace(/<img\b(?![^>]*\bloading=)/gi, '<img loading="lazy" decoding="async"')
+        .replace(/\b(bg-white\b[^"\n>]*?)\btext-zinc-(?:300|400)\b/g, "$1text-[var(--muted)]")
+        .replace(/\b(bg-zinc-950\b[^"\n>]*?)\btext-zinc-(?:600|700)\b/g, "$1text-[var(--muted)]");
     }
     healed[path] = source;
   }
